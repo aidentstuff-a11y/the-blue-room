@@ -96,7 +96,6 @@ function homeView() { // fit the floor and the two far walls to the window
 }
 // walls between the camera and the room are hidden, so you always look in
 function walls() { const x = cam.position.x - ctl.target.x, z = cam.position.z - ctl.target.z; for (const [n, on] of [['shelfWall', z > 0], ['windowWall', x < 0], ['sofaWall', z < 0]]) if (groups[n].node.visible !== on) { groups[n].node.visible = on; dirty = true; } }
-function sofaSide(now) { dropMove(); sel = null; $('card').hidden = true; draw(); pip.visible = hero.visible = false; pip.light.intensity = 0; doors(null, now); ghost([]); go(-135 * RAD, ISO[1], V(1.7, .85, 3.1), Math.max(1.75, 2.1 / asp), now); }
 function put(a, e, t, h) { ctl.target.copy(t); cam.position.copy(t).addScaledVector(dirOf(a, e), FAR); cam.zoom = 1 / h; cam.updateProjectionMatrix(); ctl.update(); dirty = true; }
 function go(a, e, t, h, now) {
   if (now || calm) { tween = null; put(a, e, t, h); return; }
@@ -132,7 +131,7 @@ function loop(t) {
   if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm) dirty = true; }
   if (dirty && !window.HOLD) { ren.render(scene, cam); dirty = false; }
 }
-window.VF = { state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); ren.render(scene, cam); }, sofa() { sofaSide(true); walls(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); ren.render(scene, cam); }, place };
+window.VF = { state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); ren.render(scene, cam); }, place };
 
 // ---------- list and card
 let tab = 'album', showHoli = true, genre = null, sub = null; // genre and sub are the filter used on the By genre tab
@@ -239,9 +238,9 @@ function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden 
 function home() { dropMove(); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
 $('q').oninput = () => { if (mv) home(); draw(); $('list').scrollTop = 0; };
 $('q').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('li:not(.chips) button'); if (b && $('q').value.trim()) b.click(); } };
-$('clear').onclick = () => { $('q').value = ''; draw(); $('q').focus(); }; $('shut').onclick = $('home').onclick = home; $('sofa').onclick = () => ren && sofaSide();
+$('clear').onclick = () => { $('q').value = ''; draw(); $('q').focus(); }; $('shut').onclick = $('home').onclick = home;
 $('t-album').onclick = () => { if (mv) home(); tab = 'album'; draw(); }; $('t-genre').onclick = () => { if (mv) home(); pickGenre(null); }; $('t-place').onclick = () => { if (mv) home(); tab = 'place'; $('q').value = ''; draw(); };
-$('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-pressed', showHoli); groups.holiday.node.visible = showHoli; ren.shadowMap.needsUpdate = true; dirty = true; };
+$('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-checked', showHoli); if (!ren) return; groups.holiday.node.visible = showHoli; ren.shadowMap.needsUpdate = true; dirty = true; };
 addEventListener('claude:export', e => e.detail.setRows('#list', RECS.map(r => ({ Artist: r.a, Album: r.t, Genre: r.g.join(', '), Subgenre: r.b.join(', '), Location: place[r.s].name, Position: words(r.f), Note: r.u ? 'best guess' : '' }))));
 if (!RECS.length) tab = 'place'; draw();
 try { build(); ren.shadowMap.needsUpdate = true; } catch (e) { console.error(e); $('wait').hidden = false; $('wait').textContent = 'The 3D room couldn’t start in this browser. Search still tells you where each record is.'; ren = null; }
