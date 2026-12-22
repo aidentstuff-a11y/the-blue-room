@@ -1113,7 +1113,7 @@ window.RECORDS = [
  {"a": "The Staple Singers", "t": "Be Altitude: Respect Yourself", "s": "pine-floor", "f": 0.008, "c": "#30302c", "g": ["Soul, R&B & Funk"], "b": ["70s soul"]},
  {"a": "Marvin Gaye", "t": "What's Going On (50th Anniversary)", "s": "pine-floor", "f": 0.0, "c": "#405250", "g": ["Soul, R&B & Funk"], "b": ["70s soul"]},
  {"a": "Wes Montgomery", "t": "The Incredible Jazz Guitar of Wes Montgomery", "s": "speaker-l", "f": 0.0, "c": "#4a4d52", "g": ["Jazz"], "b": ["Hard bop"]},
- {"a": "Alex Bird", "t": "It's an Alex Bird Christmas", "s": "speaker-l", "f": 0.167, "c": "#e8e4e0", "g": ["Christmas", "Vocal & Traditional Pop"], "b": ["Classic crooners"]},
+ {"a": "Alex Bryson", "t": "It's an Alex Bryson Christmas", "s": "speaker-l", "f": 0.167, "c": "#e8e4e0", "g": ["Christmas", "Vocal & Traditional Pop"], "b": ["Classic crooners"]},
  {"a": "Al Green", "t": "Call Me", "s": "speaker-l", "f": 0.333, "c": "#5a3038", "g": ["Soul, R&B & Funk"], "b": ["70s soul"]},
  {"a": "Chet Baker", "t": "Chet Baker in New York", "s": "speaker-l", "f": 0.5, "c": "#cfc6c0", "g": ["Jazz"], "b": ["Hard bop", "Cool jazz"]},
  {"a": "Anita O'Day", "t": "Incomparable!", "s": "speaker-l", "f": 0.667, "c": "#c08858", "g": ["Jazz"], "b": ["Vocal jazz"]},
