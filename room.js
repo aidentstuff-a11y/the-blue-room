@@ -108,7 +108,7 @@ window.buildRoom = function (scene, T) {
       for (let i = 0; i < 26; i++) mk(.56, .0125, .02, .285, .176 + i * .0172, .436, i % 2 ? '#7a4520' : '#93592b'); mk(.09, .016, .02, .285, .19, .452, HON); d.done();
       d.set = u => { for (const m of slats) { m.position.y = m.userData.y + u * .405; m.visible = m.position.y < .628; } }; }
     { const d = G('doorRattan'), y0 = .677, z0 = Z - .002; d.box(.862, .296, .014, 0, .149, -.008, WAL); d.tex(new T.PlaneGeometry(.8, .24), 0, .149, .0005, texMat(ratt)); d.tex(new T.PlaneGeometry(.82, .27), 0, .149, -.0158, texMat(ratt), { ry: PI });
-      for (const y of [.012, .284]) d.box(.862, .024, .026, 0, y, .002, WAL2); for (const x of [-.419, .419]) d.box(.024, .25, .026, x, .149, .002, WAL2); d.box(.14, .012, .03, 0, .29, .018, WALD); d.done();
+      for (const y of [.012, .284]) d.box(.862, .024, .026, 0, y, .002, WAL2); for (const x of [-.419, .419]) d.box(.024, .248, .026, x, .148, .002, WAL2); d.box(.14, .014, .03, 0, .283, .022, WALD); d.done();
       d.node.position.set(1.041, y0, z0); d.set = u => { d.node.rotation.x = u * PI / 2 * .98; }; }
     // turntable
     const slip = canvas(128, 128, c => { c.fillStyle = '#e5446d'; c.fillRect(0, 0, 128, 128); const cols = ['#f3a5b8', '#d92c5c', '#2a5fb0', '#5cc0ea', '#1f4a9a', '#8fd8f2', '#2f8a5b', '#f0a53a']; for (let i = 0; i < 8; i++) { c.strokeStyle = cols[i]; c.lineWidth = 11; c.beginPath(); c.moveTo(10 + i * 15, 0); c.bezierCurveTo(70 + i * 12, 34, -10 + i * 14, 70, 40 + i * 16, 128); c.stroke(); } });
