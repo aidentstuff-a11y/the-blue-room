@@ -5,6 +5,53 @@
 const KEY = 'blue-room-covers-1', norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[’'.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 let mem = {}; try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 let saver; const save = () => { clearTimeout(saver); saver = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) {} }, 800); };
+// covers found by hand for records the main catalog doesn't have, each one checked by eye
+const PIN = {
+ "Various Artists|The Wonderful Sounds of Christmas": "mf5b59bd1-522c-46cd-8f1b-0a710743a598",
+ "Dean Martin|Holiday Cheer": "ma2d92775-ee7e-4add-80ba-05704c94490b",
+ "Bill Withers|Bill Withers' Greatest Hits": "m23a34ac9-a250-481e-b059-4691d5f01fc4",
+ "Bee Gees and Various Artists|Saturday Night Fever (soundtrack)": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/0/0c/TheBeeGeesSaturdayNightFeveralbumcover.jpg/250px-TheBeeGeesSaturdayNightFeveralbumcover.jpg",
+ "Webley Edwards|A Merry Hawaiian Christmas": "alp_hawaii-calls-a-merry-hawaiian-christmas_webley-edwards-nina-kealiiwahamanas-cho_0",
+ "Walt Disney Presents|The Enchanted Tiki Room": "m92dc0053-aec3-4462-b2fe-a8dca4510db6",
+ "Tchaikovsky & Rimsky-Korsakoff; Kondrashin, RCA Victor Symphony|Capriccio Italien / Capriccio Espagnol": "m7277a233-5b85-4a6d-9416-2894e1d8b277",
+ "Gibson, Royal Opera House Orchestra, Covent Garden|Faust Ballet Music / Carmen Suite": "alp_carmen-suite-faust-ballet-music_georges-bizet-charles-gounod-orchestra",
+ "Robert Drasnin|Voodoo III: The Exotic Sounds of Robert Drasnin": "g6120d48e-dcf0-4ee4-89bb-457ff14cfd3a",
+ "Heifetz & Piatigorsky|The Heifetz-Piatigorsky Concerts: Beethoven, Haydn, Rózsa": "alp_heifetz-piatigorsky-concerts-with-leonard_jascha-heifetz-gregor-piatigorsky-leonard",
+ "Shelly Manne & Jack Marshall|Sounds Unheard Of!": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/5/55/Sounds_Unheard_Of%21.jpg/250px-Sounds_Unheard_Of%21.jpg",
+ "Mal Waldron Sextet|Mal/2": "whttps://upload.wikimedia.org/wikipedia/en/a/a0/Mal-2.jpg",
+ "Boston Symphony Orchestra, Claudio Abbado|Debussy: Nocturnes / Ravel: Daphnis et Chloe, Pavane": "md509399a-982e-498c-9467-f32b1b3f4e6e",
+ "Dizzy Gillespie|Jazz Recital": "m3a21eff1-b6d7-469e-9029-dcd2e7873ea8",
+ "New Symphony Orchestra of London, Alexander Gibson|Witches' Brew": "apckt-vinyl-alexander-gibson-witches-brew",
+ "Ansermet, Orchestra of the Royal Opera House, Covent Garden|The Royal Ballet": "alp_the-royal-ballet-gala-performances_ernest-ansermet",
+ "Sahib Shihab|Sahib Shihab and the Danish Radio Jazz Group": "m593f8d1a-724f-4741-b2ce-7229f22bc393",
+ "Kenny Burrell|K. B. Blues": "m3faf950b-bc7e-4a06-9d97-51f2380c3240",
+ "Lee Morgan|Leeway": "m25eb795a-5cbd-4232-8082-67dedc11d7ea",
+ "Art Blakey Percussion Ensemble|Drum Suite": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/d/dc/Drum_Suite.jpg/250px-Drum_Suite.jpg",
+ "Charles Tolliver|Charles Tolliver and His All Stars": "m2fb1f852-81ed-4490-9fd9-341f5c502aa8",
+ "Pepper Adams, Donald Byrd, Kenny Burrell, Tommy Flanagan, \"Hey\" Lewis & Paul Chambers|Motor City Scene": "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/c2/c9/ae/c2c9aeaf-5521-3524-11a7-1848a77984bf/689466687224.jpg/",
+ "Shoji Yokouchi Trio plus Yuri Tashiro|Greensleeves": "m9a5ad61f-2f67-4596-827c-331e02eb944a",
+ "Ryo Fukui|Mellow Dream": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/09/46/de/0946de7e-3218-39e3-db75-e2817e1ba8fc/4941135450413.itmsp.jpg/",
+ "Ryo Fukui|Scenery": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/13/07/89/1307897d-b463-5a49-0af9-d8d895259c84/D000000002855.jpg/",
+ "Nathan Davis Sextet|Peace Treaty": "mf689f15a-9741-490a-91d6-7cfa60995e7b",
+ "The Ronnell Bright Trio|The Ronnell Bright Trio": "m6535a0d6-43ad-4604-8bc7-fd4eb046961d",
+ "Elmo Hope Sextet|Informal Jazz": "g3003fbcb-ca2d-4e92-9538-3c23db622bf2",
+ "Tommy Flanagan|Overseas": "ga4361145-567d-4154-947a-58cdf31a529e",
+ "Eric Dolphy|Outward Bound": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/a5/6f/57/a56f5739-c4ae-ca66-ce63-09141f07307f/00888072350939.rgb.jpg/",
+ "Gene Ammons|Nice an' Cool": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/f/fe/Nice_an%27_Cool.jpg/250px-Nice_an%27_Cool.jpg",
+ "Elvis Presley|24 Karat Hits!": "ge149f8d5-974a-3681-9a07-4f6cd1f628d2",
+ "Hank Mobley|Mobley's 2nd Message": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/9/9c/Mobley%27s_2nd_Message.jpg/250px-Mobley%27s_2nd_Message.jpg",
+ "Hank Mobley|Mobley's Message": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/6/6a/Mobley%27s_Message.jpg/250px-Mobley%27s_Message.jpg",
+ "Frank Sinatra|The Voice": "m3bc20bd3-598e-4ef2-a0c2-0c35a4e2f891",
+ "Helen Merrill|Helen Merrill": "g3ec00147-068d-3ae2-82cf-444f43c60c92",
+ "Tennessee Ernie Ford|Country Hits... Feelin' Blue": "mdb97ad99-cf18-417c-9709-fc7732e7a484",
+ "Arnett Cobb|Ballads by Cobb": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/e/e7/Ballads_by_Cobb.jpg/250px-Ballads_by_Cobb.jpg",
+ "Chico Freeman|Spirit Sensitive": "m8ac1c2cb-7eff-4248-8164-a2917c52415e",
+ "The John Wright Trio|Nice 'n' Tasty": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/c/ce/Nice_%27n%27_Tasty.jpg/250px-Nice_%27n%27_Tasty.jpg",
+ "Jimmy Buffett|A1A": "mbef75c92-4b07-3212-b117-7804a476286e",
+ "Bud Shank|Holiday in Brazil": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/4/46/Holiday_in_Brazil.jpg/250px-Holiday_in_Brazil.jpg",
+ "Various Artists|Mid-Century Sounds: Deep Cuts from the Desert": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/0/02/Mid-Century_Sounds_Deep_Cuts_From_the_Desert_album_cover.jpg/250px-Mid-Century_Sounds_Deep_Cuts_From_the_Desert_album_cover.jpg",
+ "Shirley Scott & Clark Terry|Soul Duo": "whttps://thumb.wikimedia.org/wikipedia/en/thumb/3/38/Soul_Duo.jpg/250px-Soul_Duo.jpg"
+};
 const FIX = { // "artist|title": better search words, or 0 where the catalogs only have a wrong sleeve
  'Bee Gees and Various Artists|Saturday Night Fever (soundtrack)': '!Saturday Night Fever|Bee Gees', 'Ahmad Jamal|Ahmad Jamal at the Pershing': 'Ahmad Jamal But Not For Me at the Pershing',
  'Chet Baker|Chet Baker (Barclay 84017)': 0, 'Chet Baker|Chet Baker Quartet (Barclay 84009)': 0, 'Frank Sinatra|Frank Sinatra Collection': 0, "Lightnin' Hopkins|Lightnin'": "!Lightnin'|Lightnin' Hopkins", 'Miles Davis|Jack Johnson': 'Miles Davis A Tribute to Jack Johnson', 'Helen Merrill|Helen Merrill': '!Helen Merrill|Helen Merrill',
@@ -12,12 +59,12 @@ const FIX = { // "artist|title": better search words, or 0 where the catalogs on
  'The Wailing Wailers|The Wailing Wailers': 'The Wailers The Wailing Wailers', 'Various Artists|The Sound of Jazz': 0, "Eagles|Their Greatest Hits: Volumes 1 & 2": 'Eagles Their Greatest Hits 1971-1975', 'Leroy Vinnegar Sextet|Leroy Walks!': 'Leroy Vinnegar Leroy Walks', 'Clifford Jordan Quartet|Glass Bead Games': 'Clifford Jordan Glass Bead Games',
  'Merle Haggard & Willie Nelson|Poncho & Lefty': 'Merle Haggard Willie Nelson Pancho & Lefty', 'Taj Mahal & Ry Cooder|Get on Board: The Songs of Sonny Terry & Brownie McGhee': 'Taj Mahal Ry Cooder Get On Board', 'The Rolling Stones|El Mocambo 1977': 'The Rolling Stones Live at the El Mocambo', 'The Rolling Stones|From the Vault: Live in Leeds 1982': '!Live in Leeds 1982|Rolling Stones',
  'Billy Joel|Live at Yankee Stadium, June 22 & 23, 1990': 'Billy Joel Live at Yankee Stadium', 'Bill Evans Trio|Bill Evans at Town Hall, Volume One': 'Bill Evans At Town Hall', 'Thelonious Monk|Genius of Modern Music, Volume One': 'Thelonious Monk Genius Of Modern Music', 'Bud Powell|Time Waits: The Amazing Bud Powell': 'Bud Powell Time Waits', 'Nat King Cole|Nat King Cole Sings Songs from "St. Louis Blues"': 'Nat King Cole St. Louis Blues',
- 'Miles Davis & John Coltrane|The Final Tour: Paris, March 21, 1960': 'Miles Davis John Coltrane The Final Tour', "Son House|Father of Folk Blues": 'Son House Father of the Delta Blues', "Louis Armstrong|Satch Plays Fats: A Tribute to the Immortal Fats Waller": 'Louis Armstrong Satch Plays Fats', 'Walt Disney Presents|The Enchanted Tiki Room': '!Enchanted Tiki Room|', 'J.J. Johnson|The Eminent Jay Jay Johnson, Vol. 1': 'J.J. Johnson The Eminent Jay Jay Johnson',
+ 'Miles Davis & John Coltrane|The Final Tour: Paris, March 21, 1960': 'Miles Davis John Coltrane The Final Tour', "Son House|Father of Folk Blues": 'Son House Father of the Delta Blues', "Louis Armstrong|Satch Plays Fats: A Tribute to the Immortal Fats Waller": 'Louis Armstrong Satch Plays Fats', 'Walt Disney Presents|The Enchanted Tiki Room': '!Enchanted Tiki Room|', 'J.J. Johnson|The Eminent Jay Jay Johnson, Vol. 1': '!The Eminent Jay Jay Johnson Volume 1|J.J. Johnson',
  'Art Blakey & the Jazz Messengers|Meet You at the Jazz Corner of the World, Vol. 1': 'Art Blakey Meet You At The Jazz Corner Of The World', 'Art Blakey & the Jazz Messengers|Meet You at the Jazz Corner of the World, Vol. 2': 'Art Blakey Meet You At The Jazz Corner Of The World', 'Ornette Coleman|Genesis of Genius: The Contemporary Albums (box set)': 'Ornette Coleman Genesis of Genius',
  // "!title|artist" = look in MusicBrainz only
  "Martin Denny|Martin Denny in Person: Recorded Live at Duke Kahanamoku's in Honolulu": '!in Person|Martin Denny', 'Robert Drasnin|Voodoo III: The Exotic Sounds of Robert Drasnin': '!Voodoo III|Drasnin', 'Donald Byrd|Donald Byrd Quintet live in Paris (Brunswick 87903)': '!Byrd in Paris|Donald Byrd', 'Donald Byrd|Donald Byrd Quintet live in Paris (Brunswick 87904)': '!Parisian Thoroughfare|Donald Byrd',
  'Heifetz & Piatigorsky|The Heifetz-Piatigorsky Concerts: Beethoven, Haydn, Rózsa': '!Heifetz Piatigorsky Concerts|Heifetz', 'Gibson, Royal Opera House Orchestra, Covent Garden|Faust Ballet Music / Carmen Suite': '!Faust Ballet Music Carmen|Gibson', "New Symphony Orchestra of London, Alexander Gibson|Witches' Brew": "!Witches' Brew|Gibson", 'Ansermet, Orchestra of the Royal Opera House, Covent Garden|The Royal Ballet': '!Royal Ballet Gala Performances|Ansermet', 'Boston Symphony Orchestra, Claudio Abbado|Debussy: Nocturnes / Ravel: Daphnis et Chloe, Pavane': '!Nocturnes Daphnis Pavane|Abbado', 'Dvořák & Bruch; Starker, Dorati, London Symphony|Violoncello Concerto / Kol Nidrei': '!Dvorak Violoncello Concerto Kol Nidrei|Starker', 'Tchaikovsky & Rimsky-Korsakoff; Kondrashin, RCA Victor Symphony|Capriccio Italien / Capriccio Espagnol': '!Capriccio Italien Capriccio Espagnol|Kondrashin',
- 'Frank Sinatra|The Voice': '!The Voice of Frank Sinatra|Frank Sinatra', 'Herbie Nichols|The Prophetic Herbie Nichols, Vol. 1 & Vol. 2': '!The Prophetic Herbie Nichols|Herbie Nichols', 'Sidney Bechet|The Immortal Sidney Bechet': '!Immortal Sidney Bechet|Bechet', 'Webley Edwards|A Merry Hawaiian Christmas': '!Merry Hawaiian Christmas|', 'Hidefumi Toki Quartet|Toki': '!Toki|Toki', 'Art Blakey and the New Jazzmen|Live in Paris \'65': '!Live in Paris 1965|Art Blakey', 'Shelly Manne & Jack Marshall|Sounds Unheard Of!': '!Sounds Unheard Of|Shelly Manne', 'Mal Waldron Sextet|Mal/2': '!Mal 2|Mal Waldron', "Mal Waldron Trio|Rat Now... Paris 70'": '!Rat Now|Mal Waldron', 'Sahib Shihab|Sahib Shihab and the Danish Radio Jazz Group': '!Danish Radio Jazz Group|Sahib Shihab', "Yusef Lateef|Jazz 'Round the World": "!Jazz Round the World|Yusef Lateef", 'Ron Jefferson Choir|Vous Êtes Swing': '!Vous etes swing|Ron Jefferson', 'Lee Morgan|Leeway': '!Leeway|Lee Morgan', 'Jackie McLean|Destination... Out!': 'Jackie McLean Destination Out'
+ 'Frank Sinatra|The Voice': '!The Voice of Frank Sinatra|Frank Sinatra', 'Herbie Nichols|The Prophetic Herbie Nichols, Vol. 1 & Vol. 2': '!The Prophetic Herbie Nichols|Herbie Nichols', 'Sidney Bechet|The Immortal Sidney Bechet': '!Immortal Sidney Bechet|Bechet', 'Webley Edwards|A Merry Hawaiian Christmas': '!Merry Hawaiian Christmas|', 'Hidefumi Toki Quartet|Toki': 0, 'Art Blakey and the New Jazzmen|Live in Paris \'65': '!Live in Paris 1965|Art Blakey', 'Shelly Manne & Jack Marshall|Sounds Unheard Of!': '!Sounds Unheard Of|Shelly Manne', 'Mal Waldron Sextet|Mal/2': '!Mal 2|Mal Waldron', "Mal Waldron Trio|Rat Now... Paris 70'": '!Rat Now|Mal Waldron', 'Sahib Shihab|Sahib Shihab and the Danish Radio Jazz Group': '!Danish Radio Jazz Group|Sahib Shihab', "Yusef Lateef|Jazz 'Round the World": "!Jazz Round the World|Yusef Lateef", 'Ron Jefferson Choir|Vous Êtes Swing': '!Vous etes swing|Ron Jefferson', 'Lee Morgan|Leeway': '!Leeway|Lee Morgan', 'Jackie McLean|Destination... Out!': 'Jackie McLean Destination Out'
 };
 const bare = s => { const t = s.replace(/\((?!taylor)[^)]*\)|\[[^\]]*\]/gi, ' ').replace(/\s+/g, ' ').trim(); return norm(t).length > 1 ? t : s; };
 const STOP = new Set('the and of a an his her with trio quartet quintet sextet orchestra band featuring feat symphony various artists original'.split(' '));
@@ -53,7 +100,7 @@ async function archive(r, fix) { // LP transfers at the Internet Archive
 async function wiki(r, fix) { // small cover pictures on Wikipedia's album pages
   const [t, a] = fix ? fix.slice(1).split('|') : [bare(r.t).split(' / ')[0], r.a]; await ia();
   const d = await (await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=250&pilicense=any&gsrsearch=' + encodeURIComponent(t + ' ' + a + ' album'))).json();
-  const want = words(t).filter(w => !STOP.has(w) || words(t).length < 3), L = Object.values((d.query || {}).pages || {}).filter(p => p.thumbnail).sort((p, q) => p.index - q.index).filter(p => { const got = words(p.title.replace(/\([^)]*\)/g, '')); return want.filter(w => got.includes(w)).length / want.length >= .75 && got.length <= words(t).length + 3 && !words(r.a).every(w => got.includes(w)) | /album|soundtrack/.test(p.title); });
+  const want = words(t).filter(w => !STOP.has(w) || words(t).length < 3), L = Object.values((d.query || {}).pages || {}).filter(p => p.thumbnail).sort((p, q) => p.index - q.index).filter(p => { const got = words(p.title.replace(/\([^)]*\)/g, '')); return want.filter(w => got.includes(w)).length / want.length >= .75 && got.length <= words(t).length + 3 && (norm(p.title) !== norm(r.a) || /album|soundtrack/.test(p.title)); }).sort((p, q) => words(p.title).length - words(q.title).length);
   if (L[0]) return ['w' + L[0].thumbnail.source, L[0].title, 'Wikipedia'];
 }
 async function look(r) { let shy = 0; // -> [picture, matched title, matched artist], or -2 for none
@@ -66,7 +113,7 @@ async function look(r) { let shy = 0; // -> [picture, matched title, matched art
 }
 const src = (p, s) => p[0] === 'w' ? p.slice(1) : p[0] === 'a' ? 'https://archive.org/services/img/' + p.slice(1) : p[0] === 'm' || p[0] === 'g' ? 'https://coverartarchive.org/release' + (p[0] === 'g' ? '-group' : '') + '/' + p.slice(1) + '/front-250' : p[0] === 'd' ? 'https://cdn-images.dzcdn.net/images/cover/' + p.slice(1) + '/' + s + 'x' + s + '-000000-80-0-0.jpg' : p + s + 'x' + s + 'bb.jpg';
 const id = r => r.a + '|' + r.t, memo = r => { const f = FIX[id(r)]; return id(r) + (f === undefined ? '' : '#' + f); }, busy = {};
-const find = r => { const k = memo(r); if (mem[k] && !(deep && mem[k] === -2)) return Promise.resolve(mem[k]); return busy[k] || (busy[k] = look(r).then(v => { if (v !== null) { mem[k] = v; save(); } return v; }).finally(() => delete busy[k])); };
+const find = r => { const k = memo(r); if (PIN[id(r)]) return Promise.resolve([PIN[id(r)], r.t, 'pinned']); if (mem[k] && !(deep && mem[k] === -2)) return Promise.resolve(mem[k]); return busy[k] || (busy[k] = look(r).then(v => { if (v !== null) { mem[k] = v; save(); } return v; }).finally(() => delete busy[k])); };
 let off = 0, live = 0; const line = [];
 function pump() { while (live < 6 && line.length) { const [box, r] = line.pop(); if (!box.isConnected || Date.now() < off) continue; live++; find(r).then(v => paint(box, v), () => { off = Date.now() + 60000; }).finally(() => { live--; pump(); }); } }
 function paint(box, v) { if (!v || v === -2 || box.firstChild) return; const m = new Image(); m.alt = ''; m.decoding = 'async'; m.onload = () => m.className = 'in'; m.onerror = () => m.remove(); m.src = src(v[0], 120); box.append(m); }
