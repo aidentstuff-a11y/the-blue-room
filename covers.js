@@ -50,17 +50,23 @@ async function archive(r, fix) { // LP transfers at the Internet Archive
   const L = d.response.docs.map(x => ({ t: '' + x.title, a: [].concat(x.creator || '').join(' '), id: x.identifier })).map(x => [fix ? 2 - Math.max(0, words(x.t).length - words(t).length) * .05 : score(r, x.t, x.a), x]).filter(x => x[0] >= .8).sort((p, q) => q[0] - p[0]).slice(0, 5);
   for (const [, x] of L) if (await shows(src('a' + x.id))) return ['a' + x.id, x.t, x.a];
 }
+async function wiki(r, fix) { // small cover pictures on Wikipedia's album pages
+  const [t, a] = fix ? fix.slice(1).split('|') : [bare(r.t).split(' / ')[0], r.a]; await ia();
+  const d = await (await fetch('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=250&pilicense=any&gsrsearch=' + encodeURIComponent(t + ' ' + a + ' album'))).json();
+  const want = words(t).filter(w => !STOP.has(w) || words(t).length < 3), L = Object.values((d.query || {}).pages || {}).filter(p => p.thumbnail).sort((p, q) => p.index - q.index).filter(p => { const got = words(p.title.replace(/\([^)]*\)/g, '')); return want.filter(w => got.includes(w)).length / want.length >= .75 && got.length <= words(t).length + 3 && !words(r.a).every(w => got.includes(w)) | /album|soundtrack/.test(p.title); });
+  if (L[0]) return ['w' + L[0].thumbnail.source, L[0].title, 'Wikipedia'];
+}
 async function look(r) { let shy = 0; // -> [picture, matched title, matched artist], or -2 for none
-  const fix = FIX[r.a + '|' + r.t]; if (fix === 0 || (/visible/.test(r.t) && !fix)) return -2; if (fix && fix[0] === '!') return await brainz(r, fix) || (deep && await archive(r, fix).catch(() => 0)) || -2;
+  const fix = FIX[r.a + '|' + r.t]; if (fix === 0 || (/visible/.test(r.t) && !fix)) return -2; if (fix && fix[0] === '!') return await brainz(r, fix) || (deep && (await wiki(r, fix).catch(() => 0) || await archive(r, fix).catch(() => 0))) || -2;
   const a = /^various/i.test(r.a) ? '' : r.a.split(/[;,]| & | with | and (?=the |his )| featuring | plus /i)[0].trim(), t = bare(r.t).split(' / ')[0];
   const near = x => words(r.a).some(w => w.length > 2 && !STOP.has(w) && words(x.a + ' ' + x.t).includes(w)) ? 2 : 0;
   const best = L => L.map(x => [fix ? near(x) : score(r, x.t, x.a), x]).filter(x => x[0] >= .8).sort((p, q) => q[0] - p[0])[0];
   let w; for (const [f, q] of fix ? [[deezer, fix], [apple, fix]] : [[deezer, (a + ' ' + t).trim()], ...(a ? [[deezer, 'artist:"' + a + '" album:"' + t + '"']] : []), [apple, (a + ' ' + t).trim()]]) { let L; try { L = await f(q); } catch (e) { if (f === deezer) throw e; if (deep && !r.held) { r.held = 1; await wait(65000); return look(r); } rest = Date.now() + 60000; shy = 1; continue; } const b = best(L); if (b && (!w || b[0] > w[0])) w = b; if (w && w[0] >= .95) break; }
-  if (!w) { w = await brainz(r) || (deep && await archive(r).catch(() => 0)); if (w) return w; if (shy) return null; return -2; } return w ? [w[1].p, w[1].t, w[1].a] : 0; // null = ask again another time
+  if (!w) { w = await brainz(r) || (deep && (await wiki(r).catch(() => 0) || await archive(r).catch(() => 0))); if (w) return w; if (shy) return null; return -2; } return w ? [w[1].p, w[1].t, w[1].a] : 0; // null = ask again another time
 }
-const src = (p, s) => p[0] === 'a' ? 'https://archive.org/services/img/' + p.slice(1) : p[0] === 'm' || p[0] === 'g' ? 'https://coverartarchive.org/release' + (p[0] === 'g' ? '-group' : '') + '/' + p.slice(1) + '/front-250' : p[0] === 'd' ? 'https://cdn-images.dzcdn.net/images/cover/' + p.slice(1) + '/' + s + 'x' + s + '-000000-80-0-0.jpg' : p + s + 'x' + s + 'bb.jpg';
+const src = (p, s) => p[0] === 'w' ? p.slice(1) : p[0] === 'a' ? 'https://archive.org/services/img/' + p.slice(1) : p[0] === 'm' || p[0] === 'g' ? 'https://coverartarchive.org/release' + (p[0] === 'g' ? '-group' : '') + '/' + p.slice(1) + '/front-250' : p[0] === 'd' ? 'https://cdn-images.dzcdn.net/images/cover/' + p.slice(1) + '/' + s + 'x' + s + '-000000-80-0-0.jpg' : p + s + 'x' + s + 'bb.jpg';
 const id = r => r.a + '|' + r.t, memo = r => { const f = FIX[id(r)]; return id(r) + (f === undefined ? '' : '#' + f); }, busy = {};
-const find = r => { const k = memo(r); if (mem[k]) return Promise.resolve(mem[k]); return busy[k] || (busy[k] = look(r).then(v => { if (v !== null) { mem[k] = v; save(); } return v; }).finally(() => delete busy[k])); };
+const find = r => { const k = memo(r); if (mem[k] && !(deep && mem[k] === -2)) return Promise.resolve(mem[k]); return busy[k] || (busy[k] = look(r).then(v => { if (v !== null) { mem[k] = v; save(); } return v; }).finally(() => delete busy[k])); };
 let off = 0, live = 0; const line = [];
 function pump() { while (live < 6 && line.length) { const [box, r] = line.pop(); if (!box.isConnected || Date.now() < off) continue; live++; find(r).then(v => paint(box, v), () => { off = Date.now() + 60000; }).finally(() => { live--; pump(); }); } }
 function paint(box, v) { if (!v || v === -2 || box.firstChild) return; const m = new Image(); m.alt = ''; m.decoding = 'async'; m.onload = () => m.className = 'in'; m.onerror = () => m.remove(); m.src = src(v[0], 120); box.append(m); }
@@ -70,6 +76,6 @@ if (location.search === '?covers') addEventListener('load', async () => { // che
   const R = window.RECORDS, p = document.createElement('pre'); document.body.replaceChildren(p); document.body.style.cssText = 'display:block;overflow:auto;padding:12px;font:13px monospace'; const seen = new Set(), L = R.filter(r => !seen.has(id(r)) && seen.add(id(r))), miss = [], odd = [], rare = []; let i = 0, ok = 0;
   await Promise.all(Array.from({ length: 6 }, async () => { while (i < L.length) { const k = i++, r = L[k]; try { const v = await find(r); if (!v || v === -2) miss.push((v === null ? 'LATER ' : '') + id(r)); else { ok++; if (v[0][0] !== 'd') rare.push([r, v]); else if (FIX[id(r)] || norm(bare(v[1])) !== norm(bare(r.t))) odd.push(id(r) + '  >>  ' + v[2] + '|' + v[1]); } } catch (e) { miss.push('ERR ' + id(r)); } if (k % 20 === 0) p.textContent = k + ' of ' + L.length; } }));
   p.textContent = 'DONE ' + ok + ' found, ' + miss.length + ' missing\n\nMISSING\n' + miss.sort().join('\n') + '\n\nTITLE DIFFERS\n' + odd.sort().join('\n') + '\n\nRARE\n' + rare.map(([r, v]) => id(r) + '  >>  ' + v[2] + '|' + v[1] + ' [' + v[0] + ']').join('\n');
-  if (rare.length) { const w = document.createElement('div'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px'; for (const [r, v] of rare) { const f = document.createElement('div'), m = new Image(); f.style.width = '118px'; m.width = m.height = 118; m.src = src(v[0]); f.append(m, r.a.slice(0, 16) + ': ' + r.t.slice(0, 24)); w.append(f); } document.body.prepend(w); }
+  if (rare.length) { const w = document.createElement('div'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px'; for (const [r, v] of rare) { const f = document.createElement('div'), m = new Image(); f.style.width = '118px'; m.width = m.height = 118; m.src = src(v[0], 118); f.append(m, r.a.slice(0, 16) + ': ' + r.t.slice(0, 24)); w.append(f); } document.body.prepend(w); }
 });
 }
