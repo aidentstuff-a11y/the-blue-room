@@ -92,9 +92,8 @@ window.buildRoom = function (scene, T) {
   { const g = G('unit'), Z = .4;
     const v = (x, y0, y1, d, c) => g.box(.028, y1 - y0, d, x, (y0 + y1) / 2, d / 2 + .004, c || WAL), h = (x0, x1, y, d, c, t = .024) => g.box(x1 - x0, t, d, (x0 + x1) / 2, y, d / 2 + .004, c || WAL2);
     // base cabinet
-    g.box(1.56, .03, .46, .76, .635, .234, HON); g.box(1.54, .47, .42, .76, .385, .214, WAL); g.box(1.56, .028, .46, .76, .145, .234, WAL2);
+    g.box(1.56, .03, .46, .76, .635, .234, HON); g.box(.95, .47, .42, 1.055, .385, .214, WAL); g.box(.024, .47, .42, .002, .385, .214, WAL); g.box(.57, .02, .42, .295, .611, .214, WALD); g.box(.57, .47, .012, .295, .385, .012, '#3a2213'); // hollow bay on the left g.box(1.56, .028, .46, .76, .145, .234, WAL2);
     for (const x of [.1, 1.42]) for (const z of [.07, .4]) g.cyl(.017, .012, .13, x, .065, z, WALD, { n: 7 }); g.box(1.4, .03, .03, .76, .115, .4, WALD);
-    for (let i = 0; i < 26; i++) g.box(.56, .0125, .02, .285, .176 + i * .0172, .436, i % 2 ? '#7a4520' : '#93592b'); g.box(.09, .016, .02, .285, .19, .452, HON);
     for (const x of [.735, 1.03, 1.325]) { g.box(.285, .43, .016, x, .39, .432, '#7d431d'); g.box(.255, .4, .012, x, .39, .44, '#935a2a', { j: .03 }); }
     for (const x of [-.008, .58, 1.528]) g.box(.024, .47, .03, x, .385, .432, WAL2);
     // hutch
@@ -103,7 +102,14 @@ window.buildRoom = function (scene, T) {
     h(.028, .584, 1.31, Z, WAL2); h(.028, .584, .95, Z + .01, WAL2); h(.61, 1.472, .982, Z - .01, WAL2); h(.61, 1.472, 1.245, Z - .03); h(.61, 1.472, 1.515, Z - .03); h(0, 1.5, .662, Z + .01, WAL2);
     for (let i = 0; i < 3; i++) { const y = .72 + i * .09; g.box(.552, .085, .02, .306, y, Z - .004, ['#b06f2c', '#a96827', '#b57632'][i], { j: .03 }); g.box(.552, .003, .024, .306, y + .044, Z - .006, WALD); g.cyl(.008, .008, .026, .306, y + .01, Z + .018, '#c9a45a', { n: 8, rx: PI / 2, k: 'metal' }); }
     const ratt = canvas(256, 96, (c, w, hh) => { c.fillStyle = '#c98f43'; c.fillRect(0, 0, w, hh); for (let y = 0; y < hh; y += 4) for (let x = 0; x < w; x += 6) { c.fillStyle = (x / 6 + y / 4) % 2 ? '#e0ab5c' : '#a96f2c'; c.fillRect(x, y, 5, 3); } });
-    g.box(.862, .315, .02, 1.041, .82, Z - .012, WAL); g.tex(new T.PlaneGeometry(.8, .25), 1.041, .82, Z + .0005, texMat(ratt)); for (const y of [.69, .95]) g.box(.862, .024, .03, 1.041, y, Z, WAL2); for (const x of [.622, 1.46]) g.box(.024, .28, .03, x, .82, Z, WAL2); g.box(.14, .012, .03, 1.041, .994, Z - .02, WALD);
+    g.box(.862, .31, .012, 1.041, .822, .012, '#3a2213');
+    // two moving doors: set(0) shut, set(1) open
+    { const d = G('doorTambour'), slats = [], mk = (w, h, dp, x, y, z, col) => { const m = new T.Mesh(new T.BoxGeometry(w, h, dp), new T.MeshStandardMaterial({ color: new T.Color(col).convertSRGBToLinear(), roughness: .85 })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; m.userData.y = y; d.node.add(m); d.mats.push(m.material); slats.push(m); };
+      for (let i = 0; i < 26; i++) mk(.56, .0125, .02, .285, .176 + i * .0172, .436, i % 2 ? '#7a4520' : '#93592b'); mk(.09, .016, .02, .285, .19, .452, HON); d.done();
+      d.set = u => { for (const m of slats) { m.position.y = m.userData.y + u * .405; m.visible = m.position.y < .628; } }; }
+    { const d = G('doorRattan'), y0 = .677, z0 = Z - .002; d.box(.862, .296, .014, 0, .149, -.008, WAL); d.tex(new T.PlaneGeometry(.8, .24), 0, .149, .0005, texMat(ratt)); d.tex(new T.PlaneGeometry(.82, .27), 0, .149, -.0158, texMat(ratt), { ry: PI });
+      for (const y of [.012, .284]) d.box(.862, .024, .026, 0, y, .002, WAL2); for (const x of [-.419, .419]) d.box(.024, .25, .026, x, .149, .002, WAL2); d.box(.14, .012, .03, 0, .29, .018, WALD); d.done();
+      d.node.position.set(1.041, y0, z0); d.set = u => { d.node.rotation.x = u * PI / 2 * .98; }; }
     // turntable
     const slip = canvas(128, 128, c => { c.fillStyle = '#e5446d'; c.fillRect(0, 0, 128, 128); const cols = ['#f3a5b8', '#d92c5c', '#2a5fb0', '#5cc0ea', '#1f4a9a', '#8fd8f2', '#2f8a5b', '#f0a53a']; for (let i = 0; i < 8; i++) { c.strokeStyle = cols[i]; c.lineWidth = 11; c.beginPath(); c.moveTo(10 + i * 15, 0); c.bezierCurveTo(70 + i * 12, 34, -10 + i * 14, 70, 40 + i * 16, 128); c.stroke(); } });
     g.box(.42, .036, .31, .345, 1.012, .215, '#24345c', { k: 'gloss' }); for (const x of [.18, .51]) for (const z of [.1, .33]) g.cyl(.022, .024, .03, x, .977, z, INK, { n: 9 });
@@ -139,6 +145,7 @@ window.buildRoom = function (scene, T) {
     row(-2.3, -.86, .855, .235, .265, cook, .024, .05); flat(-1.9, 1.122, 2); flat(-1.45, 1.122, 2); flat(-1.05, 1.122, 2); row(-2.72, -2.56, .855, .18, .22, cook); 
     row(-2.72, -1.98, 1.235, .19, .25, cook, .012, .03); row(-1.72, -.34, 1.235, .2, .26, cook, .016, .04); flat(-1.5, 1.5, 1);
     const mix = ['#f3efe6', '#efe9da', '#e07c2a', '#2c67a8', '#ffffff', '#1f8a86', '#e6c229', '#7b3e8c', '#2d2d30', '#f0ece2', '#58a6c9', '#c9282d', '#e7dcc4', '#8fbf5a']; row(-2.45, -.62, 1.6, .16, .225, mix, .012, .03); row(-.6, -.18, 1.6, .16, .22, ['#1c1c1f', '#a91f25', '#2b3d66', '#1d8aa0', '#c62a30', '#222', '#e8c44a'], .014, .03);
+    g.pill(.27, .33, .27, .035, -1.432, .177, .15, '#17181a'); // black speaker between the two floor rows
     // moai, tiki carving, headphones, dac, black speaker, coral, gnomes, records player boxes
     g.box(.07, .13, .05, -.24, 1.305, .2, '#e9e4d8', { rx: -.06 }).box(.018, .06, .03, -.24, 1.31, .23, '#f4f0e6').box(.08, .016, .05, -.24, 1.35, .21, '#dcd6c8').cyl(.025, .025, .018, -.24, 1.245, .26, '#8b8b86', { n: 12, k: 'metal' });
     g.cyl(.03, .034, .24, -.6, .975, .16, '#7a3d1c', { n: 8 }); for (let i = 0; i < 5; i++) g.cyl(.036, .032, .014, -.6, .88 + i * .05, .16, '#5b2b12', { n: 8 }); g.box(.05, .012, .02, -.6, 1.04, .19, '#4a2210').box(.02, .05, .02, -.6, 1.01, .195, '#8d4a24');
@@ -151,7 +158,7 @@ window.buildRoom = function (scene, T) {
   // ---------- crates
   const crate = (g, w, x, y, z, yaw) => { const D = .33, H = .352, t = .012; g.at(x, y, z, yaw); g.box(w, t, D, w / 2, t / 2, -D / 2, PLY).box(w, t, D, w / 2, H - t / 2, -D / 2, PLY).box(t, H, D, t / 2, H / 2, -D / 2, PLY).box(t, H, D, w - t / 2, H / 2, -D / 2, PLY).box(w, H, .008, w / 2, H / 2, -D + .004, '#b8955f'); g.at(); };
   { const g = G('crates'); for (let i = 0; i < 3; i++) crate(g, .36, 1.56, .012 + i * .352, .345, 0);
-    for (const z of [.72, 1.105]) crate(g, .383, 2.2, .012, z, -PI / 2); for (const z of [.5, .885, 1.27]) for (const y of [.012, .364]) crate(g, z > 1.2 ? .22 : .383, 2.56, y, z, -PI / 2);
+    for (const z of [.72, 1.105]) crate(g, .383, 2.2, .012, z, -PI / 2); crate(g, .358, 2.2, .012, .358, -PI / 2); g.box(.32, .19, .3, 2.73, .097, .27, PLY); for (const z of [.5, .885, 1.27]) for (const y of [.012, .364]) crate(g, z > 1.2 ? .22 : .383, 2.56, y, z, -PI / 2);
     // record tops and odds in the back crates
     for (let i = 0; i < 120; i++) g.box(.24, .3, .0055, 2.7, .53, .52 + i * .0079, pick(['#efeae0', '#ddd6c9', '#2a2828', '#b8343a', '#8a8f93', '#3a5f8a', '#cfc7b6']));
     g.box(.07, .02, .12, 2.36, .374, 1.3, '#3a2a1c');

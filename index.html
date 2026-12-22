@@ -76,6 +76,7 @@ main{position:relative;min-height:0;background:#f8f5ec;box-shadow:inset 1px 0 va
 <section id="card" hidden aria-live="polite"><div><h2 id="c-t"></h2><p class="by" id="c-a"></p><div id="c-g" aria-label="Genres"></div></div><button id="shut" aria-label="Close and show whole room">×</button><p class="where" id="c-w"></p><p class="odd" id="c-o"></p><div id="track"></div><div class="ends"><span>Left end</span><span>Right end</span></div></section>
 </main>
 <style>
+@media(max-width:860px){aside{overflow-y:auto}aside #card{position:static;margin:0;max-width:none;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);flex:none;padding:10px 16px 12px}aside #card:not([hidden])~header h1,aside #card:not([hidden])~header #count,aside #card:not([hidden])~header::before{display:none}#list{flex:1 0 130px}}
 #add{position:fixed;inset:0;z-index:9;display:grid;align-items:end;justify-items:center;background:#1b242799;padding:12px;overflow-y:auto}
 #add section{background:var(--panel);border-radius:16px;padding:22px 20px 16px;width:100%;max-width:430px;box-shadow:0 10px 40px #0007}
 #add header{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}#add img{border-radius:14px;box-shadow:0 0 0 1px #0002}
