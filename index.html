@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Blue Room</title>
+<meta name="description" content="Find any record in the room.">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-title" content="The Blue Room"><meta name="application-name" content="The Blue Room"><meta name="theme-color" content="#f5eedd">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="robots" content="noindex">
+<style>
+@font-face{font-family:Jost;src:url(lib/jost.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:#f8f5ec;--panel:light-dark(#fbf8f1,#0f2e37);--ink:light-dark(#1b2427,#f3eee2);--dim:light-dark(#566265,#a9bdbf);--line:light-dark(#e2dccd,#24505b);--hot:#ff5a1f;--soft:light-dark(#efe9db,#17404b);--link:light-dark(#b93a0a,#ff9166)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Jost,Futura,"Century Gothic",sans-serif;display:grid;grid-template:minmax(0,1fr)/minmax(320px,390px) minmax(0,1fr);overflow:hidden}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body{padding-top:env(safe-area-inset-top)}#list{padding-bottom:calc(24px + env(safe-area-inset-bottom))}</style></head><body>
+<style>
+aside{background:var(--panel);display:flex;flex-direction:column;min-height:0;z-index:2}
+aside header{padding:20px 20px 12px}
+aside header::before{content:"";display:block;height:12px;margin:-20px -20px 18px;background:linear-gradient(90deg,#1d2a47 0 14%,#f0b11e 0 26%,#ee7b22 0 37%,#d63a22 0 46%,#7d2030 0 54%,#d63a22 0 63%,#ee7b22 0 74%,#f0b11e 0 86%,#1d2a47 0)}
+h1{font-size:32px;line-height:1.05;font-weight:700;margin:0 0 14px;letter-spacing:-.01em}
+.find{position:relative}
+.find input{width:100%;height:52px;border:2px solid var(--ink);border-radius:8px;background:transparent;padding:0 48px 0 14px;font-size:18px}
+.find input::placeholder{color:var(--dim)}.find input::-webkit-search-cancel-button{display:none}
+.find button{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;font-size:24px;line-height:1}
+.tabs{display:flex;gap:6px;margin-top:12px}
+.tabs button{flex:1;height:44px;border:0;border-radius:8px;background:var(--soft);font-weight:500}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#count{margin:12px 0 0;color:var(--dim);font-size:15px}
+#list{list-style:none;margin:0;padding:0 0 24px;overflow-y:auto;flex:1;border-top:1px solid var(--line)}
+#list button{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;border:0;background:none;border-bottom:1px solid var(--line);padding:10px 20px;min-height:60px;align-items:center}
+#list button:hover{background:var(--soft)}
+#list [aria-current=true] button{background:var(--soft)}#list [aria-current=true] i{box-shadow:0 0 0 3px var(--hot)}
+#list i{width:8px;height:40px;border-radius:1px;box-shadow:inset 0 0 0 1px #0003}
+#list b{display:block;font-weight:600;line-height:1.25}#list span{display:block;color:var(--dim);font-size:15px;line-height:1.3}
+#list em{font-style:normal;color:var(--dim);font-size:15px}
+.none{padding:22px 20px;color:var(--dim)}
+.tabs button{padding:0 4px;white-space:nowrap}
+#list .chips{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;border-bottom:1px solid var(--line)}
+#list .chips button{display:block;width:auto;min-height:38px;padding:0 12px;border:0;border-radius:19px;background:var(--soft);font-size:15px}
+#list .chips .back{background:none;padding-left:0;flex-basis:100%;font-weight:600;color:var(--link)}
+#list .chips [aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#c-g{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:2px}
+#c-g button{border:0;background:none;padding:5px 0;font-size:15px;color:var(--link);text-decoration:underline;text-underline-offset:3px}
+main{position:relative;min-height:0;background:#f8f5ec;box-shadow:inset 1px 0 var(--line)}
+#room{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#room:active{cursor:grabbing}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:#1b2427;font-size:18px;text-align:center;padding:24px}
+.tools{position:absolute;right:16px;top:16px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.tools button{height:44px;padding:0 16px;border:0;border-radius:8px;background:#fffdf7;color:#1b2427;font-weight:500;box-shadow:0 0 0 1px #d9d0ba,0 2px 6px #5a48201f}
+.tools button[aria-pressed=true]{background:#1b2427;color:#fbf8f1;box-shadow:none}
+#card{position:absolute;left:16px;right:16px;bottom:16px;margin:auto;max-width:560px;background:var(--panel);border-radius:10px;padding:16px 18px;box-shadow:0 10px 30px #4a3a1a40;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px}
+#card h2{margin:0;font-size:22px;line-height:1.15;font-weight:700}#card p{margin:0}
+#card .by{color:var(--dim)}#card .where{grid-column:1/-1;margin-top:8px;font-weight:500}#card .where b{color:var(--link);font-weight:600}
+#card .odd{grid-column:1/-1;color:var(--dim);font-size:15px}
+#shut{width:44px;height:44px;border:0;background:var(--soft);border-radius:8px;font-size:22px;line-height:1}
+#track{grid-column:1/-1;height:18px;margin-top:8px;border-radius:3px;background:var(--soft);position:relative}
+#track::after{content:"";position:absolute;left:var(--f);top:-4px;bottom:-4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--hot)}
+.ends{grid-column:1/-1;display:flex;justify-content:space-between;font-size:14px;color:var(--dim)}
+@media(max-width:860px){body{grid-template:46% minmax(0,1fr)/minmax(0,1fr)}main{order:-1}aside header{padding:14px 16px 10px}aside header::before{margin:-14px -16px 12px;height:8px}h1{font-size:24px;margin-bottom:10px}#list button{padding-inline:16px}.tools{top:10px;right:10px}.tools button{padding:0 12px}#card{left:10px;right:10px;bottom:10px;padding:10px 12px}#card h2{font-size:18px}#card .where{margin-top:2px;line-height:1.3}#track{height:10px;margin-top:4px}.ends{display:none}.tabs{margin-top:8px}#list .chips{padding-inline:16px}#c-g{flex-wrap:nowrap;overflow-x:auto;margin-top:0}#c-g button{flex:none;padding:3px 0}#count{margin-top:8px}}
+</style>
+<aside>
+<header><h1>The Blue Room</h1>
+<div class="find"><input id="q" type="search" placeholder="Album, artist or genre" aria-label="Search album, artist or genre" autocomplete="off" spellcheck="false"><button id="clear" aria-label="Clear search" hidden>×</button></div>
+<div class="tabs"><button id="t-album">By artist</button><button id="t-place">By spot</button><button id="t-genre">By genre</button></div>
+<p id="count" role="status"></p></header>
+<ul id="list"></ul>
+</aside>
+<main>
+<canvas id="room" aria-label="3D model of the listening room. Drag to turn, scroll or pinch to zoom, right-drag or two-finger drag to pan."></canvas>
+<div id="wait">Setting up the room…</div>
+<div class="tools"><button id="holi" aria-pressed="true">Holiday decor</button><button id="sofa">Sofa side</button><button id="home">Whole room</button></div>
+<section id="card" hidden aria-live="polite"><div><h2 id="c-t"></h2><p class="by" id="c-a"></p><div id="c-g" aria-label="Genres"></div></div><button id="shut" aria-label="Close and show whole room">×</button><p class="where" id="c-w"></p><p class="odd" id="c-o"></p><div id="track"></div><div class="ends"><span>Left end</span><span>Right end</span></div></section>
+</main>
+<style>
+#add{position:fixed;inset:0;z-index:9;display:grid;align-items:end;justify-items:center;background:#1b242799;padding:12px;overflow-y:auto}
+#add section{background:var(--panel);border-radius:16px;padding:22px 20px 16px;width:100%;max-width:430px;box-shadow:0 10px 40px #0007}
+#add header{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}#add img{border-radius:14px;box-shadow:0 0 0 1px #0002}
+#add h2{margin:0 0 4px;font-size:21px;line-height:1.15}#add p{margin:0;color:var(--dim)}
+#add ol{list-style:none;margin:16px 0;padding:0;display:grid;gap:14px}
+#add li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;font-size:17px;line-height:1.3}
+#add li span{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--soft)}
+#add small{display:block;font-size:15px;color:var(--dim)}
+#add svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#add button{width:100%;min-height:48px;border:0;border-radius:10px;font-weight:600;background:none;color:var(--ink)}
+#add #add-done{background:var(--ink);color:var(--panel)}
+</style>
+<div id="add" role="dialog" aria-modal="true" aria-labelledby="add-h" hidden><section tabindex="-1" style="outline:0">
+<header><img src="icon-180.png" width="64" height="64" alt=""><div><h2 id="add-h">Put The Blue Room on your Home Screen</h2><p>Then it opens with one tap, like an app.</p></div></header>
+<ol id="add-steps"></ol>
+<button id="add-done">I’ve added it</button><button id="add-later">Remind me next time</button>
+</section></div>
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="places.js"></script><script src="records.js"></script><script src="room.js"></script><script src="app.js"></script><script src="install.js"></script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body></html>
