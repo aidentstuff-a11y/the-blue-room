@@ -88,7 +88,7 @@ function build() {
 const RAD = Math.PI / 180, ISO = [-45 * RAD, 36 * RAD], FAR = 14;
 const dirOf = (a, e) => V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
 let asp = 1;
-function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && /place|in/.test(mv.step)) { if (mv.eye) frame(...mv.eye, true); } else if (mv && mv.area) go(...areaView(mv.area), true); else if (!sel || mv) go(...homeView(), true); else focus(true); dirty = true; }
+function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && /place|in|back/.test(mv.step)) { if (mv.eye) frame(...mv.eye, true); } else if (mv && mv.area) go(...areaView(mv.area), true); else if (!sel || mv) go(...homeView(), true); else focus(true); dirty = true; }
 function homeView() { // fit the floor and the two far walls to the window
   const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), t = V(.4, .5, 2.4), P = [[-2.5, -.1, -.1], [-2.5, -.1, 4.95], [3.11, -.1, 4.95], [3.11, -.1, -.1], [-2.5, 2.49, -.1], [3.11, 2.49, -.1], [3.11, 2.49, 4.95]].map(p => V(...p).sub(t));
   const x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), h = Math.max((y1 - y0) / 2 * 1.1, (x1 - x0) / 2 / asp * 1.05);
@@ -180,7 +180,7 @@ function choose(s) {
   if (r) { w.append(el('b', p.name), document.createTextNode(p.flat ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the top. ' : ', on top. ') + p.hint + '.' : pile ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the front. ' : ', front cover. ') + p.hint + '.' : ', ' + words(r.f) + '.')); } else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
   let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (r && !pile) { const i = p.recs.indexOf(r), ok = x => !/visible/.test(x.t), a = p.recs.slice(0, i).reverse().find(ok), b = p.recs.slice(i + 1).find(ok); const near = [a && a.t, b && b.t].filter(Boolean); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
   $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
-  buttons(...(r ? [['Move location', () => pick(r), 1], ...(ops.length && ops[ops.length - 1].r === r.oid ? [['Undo move', () => { ops.pop(); keep(); replay(); PLACES.forEach(q => fill(q)); choose({ rec: r }); }]] : [])] : []));
+  buttons(...(r ? [['Move location', () => pick(r), 1], ...(ops.length && ops[ops.length - 1].r === r.oid ? [['Undo move', () => undo(r)]] : [])] : []));
   if (ren) focus();
 }
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
@@ -250,6 +250,14 @@ async function settle(me, at, x) { // put it in the chosen place
   me.step = 'in'; const { r, to: p } = me, from = place[r.s]; ops.push({ r: r.oid, to: p.id, at, ...(x ? { x: x.oid } : {}) }); keep(); replay();
   if (ren) { fill(from); fill(p, r); me.eye = [p, r.slot, false]; frame(...me.eye); const D = pose(p, r.slot, 1), E = pose(p, r.slot); await play(550, glide(me.at, D)); if (mv === me) await play(700, glide(D, E)); if (mv !== me) return; }
   mv = null; mover && (mover.visible = false); fill(p); choose({ rec: r }); if (!kept) { $('c-o').textContent = 'This browser couldn’t save the move, so it will be forgotten when the page closes.'; $('c-o').hidden = false; }
+}
+async function undo(r) { // take back the last move: the record slides out again and travels home
+  dropMove(); const from = place[r.s], A = ren && pose(from, r.slot), B = ren && pose(from, r.slot, 1); ops.pop(); keep(); replay(); const p = place[r.s]; if (!ren) { choose({ rec: r }); return; }
+  const me = mv = { r, to: p, step: 'back' }; draw(); ask('Moving “' + r.t + '” back', 'To: ' + p.name, ['Returning it to where it was.']);
+  mover.material.color.set(r.c).convertSRGBToLinear(); hero.visible = pip.visible = false; pip.light.intensity = 0; glide(A, B)(0); mover.visible = true; fill(from); fill(p, r); await play(700, glide(A, B)); if (mv !== me) return;
+  const C = pose(p, r.slot, 1); me.eye = [p, r.slot, false]; frame(...me.eye); await play(1300, glide(B, C, .25)); if (mv !== me) return;
+  await play(700, glide(C, pose(p, r.slot))); if (mv !== me) return;
+  mv = null; mover.visible = false; fill(p); choose({ rec: r });
 }
 function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden = true; document.querySelector('.tools').hidden = false; if (ren) { mover.visible = false; PLACES.forEach(p => fill(p)); } }
 function home() { dropMove(); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
