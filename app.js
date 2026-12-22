@@ -79,16 +79,16 @@ function build() {
   pip.add(halo, rim, rimh, cone, head, core); [halo, rim, rimh, cone, head, core].forEach((o, i) => o.renderOrder = 20 + i); pip.userData = { halo }; pip.visible = false; scene.add(pip);
   pip.light = new T.PointLight(0xff6a20, 0, 1.1); scene.add(pip.light);
   hero = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xff3a0c })); hero.matrixAutoUpdate = false; hero.visible = false; scene.add(hero);
-  ctl = new T.OrbitControls(cam, $('room')); ctl.enableDamping = !calm; ctl.dampingFactor = .08; ctl.minPolarAngle = .3; ctl.maxPolarAngle = 1.5; ctl.minZoom = .14; ctl.maxZoom = 5; ctl.addEventListener('change', () => dirty = true); ctl.addEventListener('start', () => tween = null);
+  ctl = new T.OrbitControls(cam, $('room')); ctl.enableDamping = !calm; ctl.dampingFactor = .08; ctl.minPolarAngle = .3; ctl.maxPolarAngle = Math.PI / 2; ctl.minZoom = .14; ctl.maxZoom = 5; ctl.addEventListener('change', () => dirty = true); ctl.addEventListener('start', () => tween = null);
   // tap a row in the room to browse it
-  let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (mv) { if (mv.step === 'pick' && p.id !== mv.r.s) send(p); return; } if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
+  let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (mv) { if (mv.step === 'area') open(mv.r, areaOf(p)); else if (mv.step === 'pick' && p.id !== mv.r.s) send(p); return; } if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
   new ResizeObserver(size).observe($('room').parentNode); size(); $('wait').hidden = true; loop(0);
 }
 // Isometric camera: parallel lines stay parallel. A view is [turn, tilt, target, half], where half = half the visible height in metres.
 const RAD = Math.PI / 180, ISO = [-45 * RAD, 36 * RAD], FAR = 14;
 const dirOf = (a, e) => V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
 let asp = 1;
-function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && mv.step !== 'pick') { if (mv.eye) frame(...mv.eye, true); } else if (mv) go(...spotView(), true); else if (!sel) go(...homeView(), true); else focus(true); dirty = true; }
+function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && /place|in/.test(mv.step)) { if (mv.eye) frame(...mv.eye, true); } else if (mv && mv.area) go(...areaView(mv.area), true); else if (!sel || mv) go(...homeView(), true); else focus(true); dirty = true; }
 function homeView() { // fit the floor and the two far walls to the window
   const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), t = V(.4, .5, 2.4), P = [[-2.5, -.1, -.1], [-2.5, -.1, 4.95], [3.11, -.1, 4.95], [3.11, -.1, -.1], [-2.5, 2.49, -.1], [3.11, 2.49, -.1], [3.11, 2.49, 4.95]].map(p => V(...p).sub(t));
   const x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), h = Math.max((y1 - y0) / 2 * 1.1, (x1 - x0) / 2 / asp * 1.05);
@@ -153,7 +153,8 @@ function genreBar() { // back button plus subgenre chips; it scrolls away with t
   if (subs.length) li.append(chip('All ' + n(), !sub, () => pickGenre(genre)), ...subs.map(b => chip(b + ' ' + n(b), sub === b, () => pickGenre(genre, sub === b ? null : b)))); return li;
 }
 function draw() {
-  if (mv && mv.step === 'pick') { $('list').replaceChildren(...PLACES.filter(p => p.id !== mv.r.s).map(p => item(p.name, p.hint, p.recs.length, '#ff5a1f', () => send(p)))); return; }
+  if (mv && mv.step === 'area') { $('list').replaceChildren(...AREAS.map(a => item(a.name, a.hint, a.of.filter(i => i !== mv.r.s).length + ' spots', '#ff5a1f', () => open(mv.r, a)))); return; }
+  if (mv && mv.step === 'pick') { $('list').replaceChildren(...PLACES.filter(p => p.id !== mv.r.s && mv.area.of.includes(p.id)).map(p => item(p.name, p.hint, p.recs.length, '#ff5a1f', () => send(p)))); return; }
   const q = $('q').value.trim(), out = [], cur = sel && sel.rec; $('clear').hidden = !q; for (const t of ['album', 'place', 'genre']) $('t-' + t).setAttribute('aria-pressed', tab === t);
   if (tab === 'place' && !q) {
     for (const p of PLACES) { out.push(item(p.name, p.hint, p.recs.length || '', p.recs.length ? '#ff5a1f' : '#8aa0a3', () => choose({ spot: p }), sel && sel.spot === p)); if (sel && sel.spot === p) p.recs.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), false, r))); }
@@ -185,21 +186,37 @@ function choose(s) {
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
 function buttons(...L) { $('c-b').replaceChildren(...L.map(([t, fn, main]) => { const b = el('button', t); if (main) b.className = 'main'; b.onclick = fn; return b; })); $('c-b').hidden = !L.length; }
 function ask(title, by, text, ...L) { $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
-function pick(r) {
-  dropMove(); mv = { r, step: 'pick' }; ask('Move “' + r.t + '”', 'Now in: ' + place[r.s].name, ['Tap a glowing pip in the room, or choose a spot from the list.'], ['Cancel', () => choose({ rec: r })]);
-  draw(); $('list').scrollTop = 0; document.querySelector('.tools').hidden = true; if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...spotView());
-  $('spots').hidden = false; $('spots').replaceChildren(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), ...PLACES.filter(p => p.id !== r.s).map(p => { const b = el('button'); b.p = p; b.title = p.name; b.setAttribute('aria-label', 'Move to ' + p.name); b.onclick = () => send(p); return b; })); dirty = true;
+// the room's storage in three areas: box = [left, right, bottom, top] seen head on, no box = isometric; at = where the area's pip points
+const AREAS = [
+  { id: 'shelving', name: 'Shelving', hint: 'The long pine shelves', of: ['pine-jazz', 'pine-floor-l', 'pine-floor'], at: [-1.35, 1.0, .3], box: [-2.42, -.12, 0, 1.75], ghost: ['chair', 'holiday', 'stump', 'table', 'bed', 'sofa', 'speakerL', 'piles'] },
+  { id: 'furniture', name: 'Furniture', hint: 'The walnut unit and the left speaker', of: ['unit-top', 'unit-deck', 'rattan', 'rollup', 'speaker-l'], at: [.76, 1.3, .4], box: [-.42, 1.56, 0, 1.86], ghost: ['chair', 'holiday', 'stump', 'table', 'bed', 'sofa', 'piles'] },
+  { id: 'crates', name: 'Floor crates', hint: 'The crate stack, window crates and everything around them', of: PLACES.map(p => p.id).filter(i => !/^(pine|unit|rattan|rollup|speaker-l)/.test(i)), at: [2.3, .4, .8], ghost: ['leaf'] }
+];
+const areaOf = p => AREAS.find(a => a.of.includes(p.id));
+function overlay(L) { // glowing buttons over the room: [name, button label, point or spot, action]
+  $('spots').hidden = false; $('spots').replaceChildren(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), ...L.map(([name, text, at, fn]) => { const b = el('button', text); b.p = at; b.title = name; b.setAttribute('aria-label', 'Move to ' + name); b.onclick = fn; return b; })); $('spots').classList.toggle('named', !!L[0][1]); dirty = true;
 }
-function spotView() { // just close enough in to see every storage spot
-  const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), P = PLACES.map(p => tipOf(p, slotMatrix(p, Math.max(0, Math.floor((p.n - 1) / 2))))), x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
-  return [a, e, R.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(U, (y0 + y1) / 2).addScaledVector(dirOf(a, e), dirOf(a, e).dot(V(.4, .5, 2.4))), Math.max((y1 - y0) / 2 * 1.35, (x1 - x0) / 2 / asp * 1.16)];
+function still(on) { document.querySelector('.tools').hidden = on; if (on && ren) { pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); } }
+function pick(r) { // first the area
+  dropMove(); mv = { r, step: 'area' }; ask('Move “' + r.t + '”', 'Now in: ' + place[r.s].name, ['Which area is it going to?'], ['Cancel', () => choose({ rec: r })]);
+  draw(); $('list').scrollTop = 0; still(true); if (!ren) return; ghost([]); go(...homeView()); overlay(AREAS.map(a => [a.name, a.name, V(...a.at), () => open(r, a)]));
+}
+function open(r, a) { // then the spot inside it
+  dropMove(); mv = { r, step: 'pick', area: a }; ask('Move “' + r.t + '”', a.name, ['Tap a glowing pip, or choose a spot from the list.'], ['Back to areas', () => pick(r)], ['Cancel', () => choose({ rec: r })]);
+  draw(); $('list').scrollTop = 0; still(true); if (!ren) return; ghost(a.ghost); go(...areaView(a)); overlay(PLACES.filter(p => a.of.includes(p.id) && p.id !== r.s).map(p => [p.name, '', p, () => send(p)]));
+}
+const midTip = p => tipOf(p, slotMatrix(p, Math.max(0, Math.floor((p.n - 1) / 2))));
+function areaView(a) {
+  if (a.box) { const [l, r, b, t] = a.box; const h = Math.max((t - b) / 2, (r - l) / 2 / asp) * (slim.matches ? 1.09 : 1.42); return [0, 0, V((l + r) / 2, (b + t) / 2 - (slim.matches ? 0 : h * .25), 1), h]; } // on a wide screen the card covers the bottom
+  const [z, e] = ISO, R = V(Math.cos(z), 0, -Math.sin(z)), U = dirOf(z, e).cross(R), P = a.of.map(i => midTip(place[i])), x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
+  return [z, e, R.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(U, (y0 + y1) / 2 - (slim.matches ? .08 : .42)).addScaledVector(dirOf(z, e), dirOf(z, e).dot(V(.4, .5, 2.4))), Math.max((y1 - y0) / 2 * (slim.matches ? 1.3 : 2), (x1 - x0) / 2 / asp * 1.3)];
 }
 function spots() { // keep the pips over their spots, nudged apart so each can be tapped
-  if (!mv || mv.step !== 'pick') return; const W = $('room').clientWidth, H = $('room').clientHeight, gap = slim.matches ? 28 : 34;
-  const L = [...$('spots').querySelectorAll('button')].map(b => { const v = tipOf(b.p, slotMatrix(b.p, Math.max(0, Math.floor((b.p.n - 1) / 2)))).project(cam), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; return { b, x, y, ax: x, ay: y, on: x > -9 && y > -9 && x < W + 9 && y < H + 9 }; }), S = L.filter(q => q.on);
-  for (let i = 0; i < 90; i++) { for (const q of S) { q.x += (q.ax - q.x) * .03; q.y += (q.ay - q.y) * .03; } for (let a = 0; a < S.length; a++) for (let c = a + 1; c < S.length; c++) { const p = S[a], q = S[c]; let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d < .01) { dx = .1 + a * .01; dy = .1; d = Math.hypot(dx, dy); } if (d < gap) { const u = (gap - d) / d / 2; p.x -= dx * u; p.y -= dy * u; q.x += dx * u; q.y += dy * u; } } for (const q of S) { q.x = Math.min(W - 20, Math.max(20, q.x)); q.y = Math.min(H - 20, Math.max(20, q.y)); } }
-  let d = ''; for (const q of L) { q.b.hidden = !q.on; if (!q.on) continue; q.b.style.transform = 'translate(' + (q.x - 22).toFixed(1) + 'px,' + (q.y - 22).toFixed(1) + 'px)'; if (Math.hypot(q.x - q.ax, q.y - q.ay) > 5) d += 'M' + q.x.toFixed(1) + ' ' + q.y.toFixed(1) + 'L' + q.ax.toFixed(1) + ' ' + q.ay.toFixed(1); }
-  const g = $('spots').firstChild; g.innerHTML = '<path d="' + d + '"/>';
+  if (!mv || !/area|pick/.test(mv.step)) return; const named = mv.step === 'area', W = $('room').clientWidth, H = $('room').clientHeight, gap = named ? 150 : slim.matches ? 28 : 34, tall = named ? 2.7 : 1, side = named ? 72 : 20;
+  const L = [...$('spots').querySelectorAll('button')].map(b => { const v = (named ? b.p.clone() : midTip(b.p)).project(cam), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; return { b, x, y, ax: x, ay: y, on: x > -9 && y > -9 && x < W + 9 && y < H + 9 }; }), S = L.filter(q => q.on);
+  for (let i = 0; i < 90; i++) { for (const q of S) { q.x += (q.ax - q.x) * .03; q.y += (q.ay - q.y) * .03; } for (let a = 0; a < S.length; a++) for (let c = a + 1; c < S.length; c++) { const p = S[a], q = S[c]; let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy * tall); if (d < .01) { dx = .1 + a * .01; dy = .1; d = Math.hypot(dx, dy * tall); } if (d < gap) { const u = (gap - d) / d / 2; p.x -= dx * u; p.y -= dy * u; q.x += dx * u; q.y += dy * u; } } for (const q of S) { q.x = Math.min(W - side, Math.max(side, q.x)); q.y = Math.min(H - 20, Math.max(20, q.y)); } }
+  let d = ''; for (const q of L) { q.b.hidden = !q.on; if (!q.on) continue; q.b.style.transform = 'translate(' + q.x.toFixed(1) + 'px,' + q.y.toFixed(1) + 'px) translate(-50%,-50%)'; if (Math.hypot(q.x - q.ax, q.y - q.ay) > 5) d += 'M' + q.x.toFixed(1) + ' ' + q.y.toFixed(1) + 'L' + q.ax.toFixed(1) + ' ' + q.ay.toFixed(1); }
+  $('spots').firstChild.innerHTML = '<path d="' + d + '"/>';
 }
 const crew = a => norm(a).replace(/^the /, '').replace(/ (trio|quartet|quintet|sextet|orchestra|big band|band)$/, '');
 function advise(r, p) { // where the record should go in spot p, and why
@@ -220,7 +237,7 @@ const play = (ms, fn) => new Promise(ok => { act = { s: performance.now(), ms: c
 function glide(A, B, arc) { const part = M => { const o = [V(0, 0, 0), new T.Quaternion(), V(1, 1, 1)]; M.decompose(...o); return o; }, a = part(A), b = part(B); return k => { const v = a[0].clone().lerp(b[0], k); v.y += Math.sin(k * Math.PI) * (arc || 0); mover.matrix.compose(v, a[1].clone().slerp(b[1], k), a[2].clone().lerp(b[2], k)); mover.matrixWorldNeedsUpdate = true; }; }
 async function send(p) {
   const r = mv.r, from = place[r.s], plan = advise(r, p), me = mv = { r, to: p, step: 'place' }; $('spots').hidden = true; document.querySelector('.tools').hidden = false; draw();
-  ask('Move “' + r.t + '”', 'To: ' + p.name, [plan.why], [plan.go, () => settle(me, plan.at, plan.x), 1], ...plan.more.map(([t, at]) => [t, () => settle(me, at)]), ['Pick another spot', () => pick(r)], ['Cancel', () => choose({ rec: r })]);
+  ask('Move “' + r.t + '”', 'To: ' + p.name, [plan.why], [plan.go, () => settle(me, plan.at, plan.x), 1], ...plan.more.map(([t, at]) => [t, () => settle(me, at)]), ['Pick another spot', () => open(r, areaOf(p))], ['Cancel', () => choose({ rec: r })]);
   if (!ren) { me.ready = true; return; }
   me.eye = [from, r.slot, true]; frame(...me.eye); await play(1300, () => {}); if (mv !== me) return;
   mover.material.color.set(r.c).convertSRGBToLinear(); const A = pose(from, r.slot), B = pose(from, r.slot, 1), k = slotFor(p, plan.at, plan.x), C = pose(p, Math.min(k, Math.max(0, p.n - (p.flat ? 0 : 1))), 1);
