@@ -119,7 +119,7 @@ let tab = 'album', showHoli = true, genre = null, sub = null; // genre and sub a
 const GENRES = window.GENRES || {}, inGenre = (r, g, b) => (!g || r.g.includes(g)) && (!b || r.b.includes(b));
 const words = f => f < .06 ? 'at the far left end' : f < .28 ? 'toward the left end' : f < .44 ? 'a little left of the middle' : f < .57 ? 'near the middle' : f < .73 ? 'a little right of the middle' : f < .94 ? 'toward the right end' : 'at the far right end';
 const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-function item(title, sub, right, col, fn, cur) { const li = el('li'), b = el('button'), i = el('i'), d = el('div'); i.style.background = col; d.append(el('b', title), el('span', sub)); b.append(i, d, el('em', right || '')); b.onclick = fn; li.append(b); if (cur) li.setAttribute('aria-current', 'true'); return li; }
+function item(title, sub, right, col, fn, cur, rec) { const li = el('li'), b = el('button'), i = el('i'), d = el('div'); i.style.background = col; d.append(el('b', title), el('span', sub)); b.append(i, d, el('em', right || '')); b.onclick = fn; li.append(b); if (cur) li.setAttribute('aria-current', 'true'); if (rec) { li.className = 'rec'; window.COVER && COVER(i, rec); } return li; }
 const bySort = (a, b) => a.sort < b.sort ? -1 : 1, many = n => n + (n === 1 ? ' record' : ' records');
 function matches() { // title and artist hits first, then records that match through a genre word such as "bossa" or "fusion"
   const q = norm($('q').value).split(' ').filter(Boolean), pool = tab === 'genre' ? RECS.filter(r => inGenre(r, genre, sub)) : RECS;
@@ -136,7 +136,7 @@ function genreBar() { // back button plus subgenre chips; it scrolls away with t
 function draw() {
   const q = $('q').value.trim(), out = [], cur = sel && sel.rec; $('clear').hidden = !q; for (const t of ['album', 'place', 'genre']) $('t-' + t).setAttribute('aria-pressed', tab === t);
   if (tab === 'place' && !q) {
-    for (const p of PLACES) { out.push(item(p.name, p.hint, p.recs.length || '', p.recs.length ? '#ff5a1f' : '#8aa0a3', () => choose({ spot: p }), sel && sel.spot === p)); if (sel && sel.spot === p) p.recs.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), false))); }
+    for (const p of PLACES) { out.push(item(p.name, p.hint, p.recs.length || '', p.recs.length ? '#ff5a1f' : '#8aa0a3', () => choose({ spot: p }), sel && sel.spot === p)); if (sel && sel.spot === p) p.recs.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), false, r))); }
     $('count').textContent = PLACES.length + ' spots in the room. Number shows records cataloged there.';
   } else if (tab === 'genre' && !genre && !q) {
     const L = Object.keys(GENRES).map(g => [g, RECS.filter(r => r.g.includes(g)).length]).sort((a, b) => b[1] - a[1]);
@@ -144,7 +144,7 @@ function draw() {
     $('count').textContent = L.length + ' genres. A record can be in more than one.';
   } else {
     const m = matches(), inG = tab === 'genre' && genre; if (inG) out.push(genreBar());
-    m.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), cur === r)));
+    m.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), cur === r, r)));
     $('count').textContent = inG ? (sub || genre) + ': ' + many(m.length) + (q ? ' found' : '') : q ? many(m.length) + ' found' : 'Sorted by artist';
     if (!m.length) out.push(Object.assign(el('li', 'No match for “' + q + '”' + (inG ? ' in ' + (sub || genre) : '') + '. Try one word from the title or just the last name. It may also be on a spine the videos didn’t show clearly.'), { className: 'none' }));
   }

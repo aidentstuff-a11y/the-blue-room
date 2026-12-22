@@ -38,6 +38,9 @@ h1{font-size:32px;line-height:1.05;font-weight:700;margin:0 0 14px;letter-spacin
 #list i{width:8px;height:40px;border-radius:1px;box-shadow:inset 0 0 0 1px #0003}
 #list b{display:block;font-weight:600;line-height:1.25}#list span{display:block;color:var(--dim);font-size:15px;line-height:1.3}
 #list em{font-style:normal;color:var(--dim);font-size:15px}
+#list .rec button{grid-template-columns:52px minmax(0,1fr) auto;padding-block:8px}
+#list .rec i{width:52px;height:52px;border-radius:3px;overflow:hidden}
+#list .rec img{display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}#list .rec img.in{opacity:1}
 .none{padding:22px 20px;color:var(--dim)}
 .tabs button{padding:0 4px;white-space:nowrap}
 #list .chips{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;border-bottom:1px solid var(--line)}
@@ -96,5 +99,5 @@ main{position:relative;min-height:0;background:#f8f5ec;box-shadow:inset 1px 0 va
 </section></div>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="places.js"></script><script src="records.js"></script><script src="room.js"></script><script src="app.js"></script><script src="install.js"></script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+<script src="places.js"></script><script src="records.js"></script><script src="room.js"></script><script src="covers.js"></script><script src="app.js"></script><script src="install.js"></script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body></html>
