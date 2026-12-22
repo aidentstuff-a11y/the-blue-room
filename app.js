@@ -74,7 +74,7 @@ function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b
 function homeView() { // fit the floor and the two far walls to the window
   const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), t = V(.4, .5, 2.4), P = [[-2.5, -.1, -.1], [-2.5, -.1, 4.95], [3.11, -.1, 4.95], [3.11, -.1, -.1], [-2.5, 2.49, -.1], [3.11, 2.49, -.1], [3.11, 2.49, 4.95]].map(p => V(...p).sub(t));
   const x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), h = Math.max((y1 - y0) / 2 * 1.1, (x1 - x0) / 2 / asp * 1.05);
-  return [a, e, t.addScaledVector(R, (x0 + x1) / 2).addScaledVector(U, (y0 + y1) / 2 + h * .035), h];
+  return [a, e, t.addScaledVector(R, (x0 + x1) / 2).addScaledVector(U, (y0 + y1) / 2 + h * (slim.matches ? 0 : .035)), h];
 }
 // walls between the camera and the room are hidden, so you always look in
 function walls() { const x = cam.position.x - ctl.target.x, z = cam.position.z - ctl.target.z; for (const [n, on] of [['shelfWall', z > 0], ['windowWall', x < 0], ['sofaWall', z < 0]]) if (groups[n].node.visible !== on) { groups[n].node.visible = on; dirty = true; } }
