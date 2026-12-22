@@ -60,6 +60,13 @@ main{position:relative;min-height:0;background:#f8f5ec;box-shadow:inset 1px 0 va
 #card .by{color:var(--dim)}#card .where{grid-column:1/-1;margin-top:8px;font-weight:500}#card .where b{color:var(--link);font-weight:600}
 #card .odd{grid-column:1/-1;color:var(--dim);font-size:15px}
 #shut{width:44px;height:44px;border:0;background:var(--soft);border-radius:8px;font-size:22px;line-height:1}
+#c-b{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#c-b button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:var(--soft);font-weight:500}#c-b .main{background:#c23c06;color:#fff}#c-b button:disabled{opacity:.55;cursor:default}
+#spots{position:absolute;inset:0;overflow:hidden;pointer-events:none}#spots svg{position:absolute;inset:0;width:100%;height:100%}#spots path{fill:none;stroke:#ff5a1f;stroke-width:2;stroke-linecap:round;opacity:.85}
+#spots button{position:absolute;left:0;top:0;width:44px;height:44px;border:0;padding:0;background:none;pointer-events:auto;border-radius:50%}
+#spots button::before{content:"";position:absolute;inset:11px;border-radius:50%;background:radial-gradient(circle,#fff3d6 0 26%,#ff5a1f 32%);border:2px solid #fff3d6;animation:pulse 1.5s ease-in-out infinite;box-shadow:0 0 14px 5px #ff6a20b0}
+#spots button:is(:hover,:focus-visible)::before{inset:7px}
+@keyframes pulse{50%{box-shadow:0 0 20px 10px #ff6a2070}}
 #track{grid-column:1/-1;height:18px;margin-top:8px;border-radius:3px;background:var(--soft);position:relative}
 #track::after{content:"";position:absolute;left:var(--f);top:-4px;bottom:-4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--hot)}
 .ends{grid-column:1/-1;display:flex;justify-content:space-between;font-size:14px;color:var(--dim)}
@@ -76,10 +83,11 @@ main{position:relative;min-height:0;background:#f8f5ec;box-shadow:inset 1px 0 va
 <canvas id="room" aria-label="3D model of the listening room. Drag to turn, scroll or pinch to zoom, right-drag or two-finger drag to pan."></canvas>
 <div id="wait">Setting up the room…</div>
 <div class="tools"><button id="holi" aria-pressed="true">Holiday decor</button><button id="sofa">Sofa side</button><button id="home">Whole room</button></div>
-<section id="card" hidden aria-live="polite"><div><h2 id="c-t"></h2><p class="by" id="c-a"></p><div id="c-g" aria-label="Genres"></div></div><button id="shut" aria-label="Close and show whole room">×</button><p class="where" id="c-w"></p><p class="odd" id="c-o"></p><div id="track"></div><div class="ends"><span>Left end</span><span>Right end</span></div></section>
+<div id="spots" hidden></div>
+<section id="card" hidden aria-live="polite"><div><h2 id="c-t"></h2><p class="by" id="c-a"></p><div id="c-g" aria-label="Genres"></div></div><button id="shut" aria-label="Close and show whole room">×</button><p class="where" id="c-w"></p><p class="odd" id="c-o"></p><div id="track"></div><div class="ends"><span>Left end</span><span>Right end</span></div><div id="c-b" hidden></div></section>
 </main>
 <style>
-@media(max-width:860px){aside{overflow-y:auto}aside #card{position:static;margin:0;max-width:none;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);flex:none;padding:10px 16px 12px}aside #card:not([hidden])~header h1,aside #card:not([hidden])~header #count,aside #card:not([hidden])~header::before{display:none}#list{flex:1 0 130px}}
+@media(max-width:860px){aside{overflow-y:auto}aside #card{position:static;margin:0;max-width:none;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);flex:none;padding:10px 16px 12px}aside #card:not([hidden])~header h1,aside #card:not([hidden])~header #count,aside #card:not([hidden])~header::before{display:none}#list{flex:1 0 130px}#spots button{clip-path:circle(24px)}#spots button::before{inset:13px}#spots button:is(:hover,:focus-visible)::before{inset:10px}}
 #add{position:fixed;inset:0;z-index:9;display:grid;align-items:end;justify-items:center;background:#1b242799;padding:12px;overflow-y:auto}
 #add section{background:var(--panel);border-radius:16px;padding:22px 20px 16px;width:100%;max-width:430px;box-shadow:0 10px 40px #0007}
 #add header{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}#add img{border-radius:14px;box-shadow:0 0 0 1px #0002}

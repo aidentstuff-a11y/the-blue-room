@@ -6,27 +6,43 @@ const el = (t, s) => { const e = document.createElement(t); if (s !== undefined)
 
 // ---------- data: give every record a slot in its row
 let sd = 11; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-for (const p of PLACES) {
-  const rs = RECS.filter(r => r.s === p.id).sort((a, b) => a.f - b.f); p.n = Math.max(p.n, rs.length); let last = -1;
-  rs.forEach((r, i) => { r.slot = Math.min(p.n - (rs.length - i), Math.max(last + 1, Math.round(r.f * (p.n - 1)))); last = r.slot; });
-  p.recs = rs;
+const base = {}, layout = p => { p.n = p.row.length; p.recs = []; p.row.forEach((e, k) => { if (e.r) { e.r.slot = k; e.r.s = p.id; e.r.f = p.n > 1 ? k / (p.n - 1) : 0; p.recs.push(e.r); } }); };
+for (const p of PLACES) { // every spot is a row of slots; a slot without a record is one the videos didn't show clearly
+  const rs = RECS.filter(r => r.s === p.id).sort((a, b) => a.f - b.f), n = Math.max(p.n, rs.length), row = Array.from({ length: n }, () => ({})); let last = -1;
+  rs.forEach((r, i) => { r.oid = r.a + '|' + r.t + '|' + p.id; last = Math.min(n - (rs.length - i), Math.max(last + 1, Math.round(r.f * (n - 1)))); row[last].r = r; });
+  p.kind = p.flat ? 'flat' : /^(pile|leaning)/.test(p.id) ? 'pile' : 'row'; p.t = p.w ? p.w / n : .004; base[p.id] = p.row = row;
 }
+// moves made by the user: a list of { r: record, to: spot, at: 'first' | 'last' | 'after', x: neighbour }, kept on this device and replayed on load
+const SAVE = 'blue-room-moves-1', byOid = Object.fromEntries(RECS.map(r => [r.oid, r])); let ops = [], kept = true;
+try { const v = JSON.parse(localStorage.getItem(SAVE)); if (Array.isArray(v)) ops = v.filter(o => o && byOid[o.r] && place[o.to]); } catch (e) {}
+const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(ops)); kept = true; } catch (e) { kept = false; } };
+function replay() {
+  for (const p of PLACES) { p.row = base[p.id].slice(); p.row.forEach(e => { if (e.r) e.r.s = p.id; }); }
+  for (const o of ops) { const r = byOid[o.r], from = place[r.s].row, i = from.findIndex(e => e.r === r), [e] = from.splice(i, 1), to = place[o.to].row, x = o.at === 'after' ? to.findIndex(q => q.r && q.r.oid === o.x) : -1; to.splice(o.at === 'first' ? 0 : x >= 0 ? x + 1 : to.length, 0, e); r.s = o.to; }
+  PLACES.forEach(layout);
+}
+replay();
 RECS.forEach((r, i) => { r.id = i; r.key = norm(r.a + ' ' + r.t); r.g = r.g || []; r.b = r.b || []; r.tags = new Set(norm([...r.g, ...r.b].join(' ')).split(' ')); r.sort = norm(r.a).replace(/^the /, '') + ' ' + norm(r.t); });
 
 // on a phone the card sits between the room and the search box, so it never covers the row or an opening door
 const slim = matchMedia('(max-width:860px)'), seat = () => (slim.matches ? document.querySelector('aside') : document.querySelector('main')).insertAdjacentElement(slim.matches ? 'afterbegin' : 'beforeend', $('card')); seat(); slim.addEventListener('change', seat);
 
 // ---------- scene
-let scene, cam, ctl, ren, groups, pip, hero, meshes = {}, tween = null, sel = null, dirty = true, ghosts = new Set();
+let scene, cam, ctl, ren, groups, pip, hero, mover, act = null, mv = null, meshes = {}, tween = null, sel = null, dirty = true, ghosts = new Set();
 const PAL = ['#f2ede2', '#e9e2d3', '#f6f2ea', '#dcd5c6', '#2a2a2d', '#c9c3b6', '#efe8da', '#b8323a', '#3d3f45', '#a7adb0', '#d8c8a4', '#35608f', '#e6dfd0', '#5d4c42'];
 const V = (x, y, z) => new T.Vector3(x, y, z);
 function slotMatrix(p, k, out = 0) { // out = metres pulled toward the viewer
-  const m = new T.Matrix4(), t = p.w / p.n || .004;
+  const m = new T.Matrix4(), t = p.w ? Math.min(p.t, p.w / Math.max(1, p.n)) : .004; // a row closes up once it is full
   if (p.flat) { const ry = ((k * 37) % 11 - 5) * .025; return m.makeRotationY(ry).setPosition(p.p[0], p.p[1] - (p.id === 'speaker-l' ? 0 : 0) + (p.n - 1 - k) * .0045 + .002, p.p[2]); }
   const u = p.n > 1 ? k / (p.n - 1) : 0, lean = p.lean + ((p.lean2 === undefined ? p.lean : p.lean2) - p.lean) * u, yaw = (p.yaw || 0) * Math.PI / 180;
   const jit = ((k * 53) % 7 - 3) * .0012;
-  const loc = new T.Matrix4().makeRotationZ(lean).setPosition((k + .5) * t, 0, -.1575 + jit + out); if (p.size) loc.multiply(new T.Matrix4().makeScale(1, p.size, p.size));
+  const loc = new T.Matrix4().makeRotationZ(lean).setPosition((k + .5) * t, 0, -.1575 + jit + out); loc.multiply(new T.Matrix4().makeScale(t / p.t, p.size || 1, p.size || 1));
   return new T.Matrix4().makeRotationY(yaw).setPosition(...p.p).multiply(loc);
+}
+function fill(p, away) { // redraw a spot from its row; away = a record that is out of its slot
+  if (!ren) return; const m = meshes[p.id], c = new T.Color(), none = new T.Matrix4().makeScale(0, 0, 0); m.count = Math.min(p.n, m.instanceMatrix.count);
+  for (let k = 0; k < m.count; k++) { const e = p.row[k]; m.setMatrixAt(k, away && e.r === away ? none : slotMatrix(p, k)); m.setColorAt(k, c.set(e.c).convertSRGBToLinear()); }
+  m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; (p.fronts || []).forEach(q => q.visible = !!p.row[0] && p.row[0].r === p.front && p.front !== away); ren.shadowMap.needsUpdate = true; dirty = true;
 }
 function build() {
   ren = new T.WebGLRenderer({ canvas: $('room'), antialias: true, alpha: true, preserveDrawingBuffer: !!window.TESTING }); ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
@@ -38,20 +54,22 @@ function build() {
   groups = window.buildRoom(scene, T);
   // records as instances
   for (const p of PLACES) {
-    const t = p.flat ? .004 : p.w / p.n * .86, g = p.flat ? new T.BoxGeometry(.315, t, .315) : new T.BoxGeometry(t, .315, .315); if (!p.flat) g.translate(0, .1575, 0);
-    const m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: .6 }), p.n), c = new T.Color(), by = {}; p.recs.forEach(r => by[r.slot] = r);
-    const pal = p.flat ? ['#4a4d52', '#b8323a', '#8f8c86', '#2a2a2d', '#6b5a4e', '#7d8a92'] : PAL;
-    for (let k = 0; k < p.n; k++) { m.setMatrixAt(k, slotMatrix(p, k)); c.set((by[k] && by[k].c) || (p.id === 'unit-top' ? (k / p.n < .5 ? ['#1d1d20', '#26262a', '#3a3b40', '#17171a', '#4a4b50'][k % 5] : PAL[Math.floor(rnd() * PAL.length)]) : pal[Math.floor(rnd() * pal.length)])).convertSRGBToLinear(); m.setColorAt(k, c); }
-    m.castShadow = m.receiveShadow = true; scene.add(m); meshes[p.id] = m; m.userData.p = p; p.recs.forEach(r => r.c = r.c || (() => { m.getColorAt(r.slot, c); return '#' + c.convertLinearToSRGB().getHexString(); })());
+    const t = p.flat ? .004 : p.t * .86, g = p.flat ? new T.BoxGeometry(.315, t, .315) : new T.BoxGeometry(t, .315, .315); if (!p.flat) g.translate(0, .1575, 0);
+    const n = base[p.id].length, m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: .6 }), n + 150), pal = p.flat ? ['#4a4d52', '#b8323a', '#8f8c86', '#2a2a2d', '#6b5a4e', '#7d8a92'] : PAL;
+    base[p.id].forEach((e, k) => { e.c = (e.r && e.r.c) || (p.id === 'unit-top' ? (k / n < .5 ? ['#1d1d20', '#26262a', '#3a3b40', '#17171a', '#4a4b50'][k % 5] : PAL[Math.floor(rnd() * PAL.length)]) : pal[Math.floor(rnd() * pal.length)]); if (e.r) e.r.c = e.c; });
+    m.setColorAt(0, new T.Color()); m.castShadow = m.receiveShadow = true; scene.add(m); meshes[p.id] = m; m.userData.p = p;
   }
   // plain colour-block sleeves on the outward-facing records
-  const sleeve = (pl, k, blocks) => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); for (const [f, x, y, w, h, round] of blocks) { c.fillStyle = f; if (round) { c.beginPath(); c.arc(x, y, w, 0, 7); c.fill(); } else c.fillRect(x, y, w, h); } const tx = new T.CanvasTexture(cv); tx.encoding = T.sRGBEncoding; const q = new T.Mesh(new T.PlaneGeometry(.31, .31), new T.MeshStandardMaterial({ map: tx, roughness: .5 })); q.rotation.y = -Math.PI / 2; const h = new T.Group(); h.add(q); q.position.set(-.004, .1575, 0); h.applyMatrix4(slotMatrix(place[pl], k)); scene.add(h); (place[pl].fronts = place[pl].fronts || []).push(q); };
+  const sleeve = (pl, k, blocks) => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); for (const [f, x, y, w, h, round] of blocks) { c.fillStyle = f; if (round) { c.beginPath(); c.arc(x, y, w, 0, 7); c.fill(); } else c.fillRect(x, y, w, h); } const tx = new T.CanvasTexture(cv); tx.encoding = T.sRGBEncoding; const q = new T.Mesh(new T.PlaneGeometry(.31, .31), new T.MeshStandardMaterial({ map: tx, roughness: .5 })); q.rotation.y = -Math.PI / 2; const h = new T.Group(); h.add(q); q.position.set(-.004, .1575, 0); h.applyMatrix4(slotMatrix(place[pl], k)); scene.add(h); (place[pl].fronts = place[pl].fronts || []).push(q); place[pl].front = base[pl][0].r; };
   sleeve('pile-1', 0, [['#b5452a', 0, 0, 128, 128], ['#e08a4a', 34, 40, 24, 0, 1], ['#7a2318', 84, 92, 26, 0, 1], ['#f7e6cf', 58, 22, 56, 9]]);
   sleeve('pile-2', 0, [['#6f9ed0', 0, 0, 128, 128], ['#e9eef2', 48, 78, 24, 0, 1], ['#e9eef2', 82, 84, 28, 0, 1], ['#6f8a4a', 0, 110, 128, 18], ['#f2d21f', 12, 12, 104, 34]]);
   sleeve('leaning', 0, [['#22314e', 0, 0, 128, 128], ['#7d1f3f', 0, 0, 34, 128], ['#e4ab3c', 62, 0, 34, 90], ['#f2efe6', 16, 82, 78, 10], ['#f2efe6', 16, 98, 60, 10]]);
   sleeve('leaning-2', 0, [['#4a2a1e', 0, 0, 128, 128], ['#d9b7a4', 58, 40, 24, 0, 1], ['#b56a48', 54, 70, 22, 0, 1], ['#f0cf3a', 86, 14, 36, 11], ['#f0cf3a', 90, 30, 32, 11]]);
   { const g = groups.piles; for (const id of ['pile-1', 'pile-2']) { g.node.add(meshes[id]); place[id].fronts.forEach(q => g.node.attach(q)); g.mats.push(meshes[id].material, ...place[id].fronts.map(q => q.material)); } g.mats.forEach(m => { m.userData.o = 1; m.userData.t = false; m.userData.d = true; }); for (const id of ['pile-1', 'pile-2']) meshes[id].material.userData.inst = 1; }
   for (const [id, gr] of [['speaker-l', 'speakerL'], ['speaker-r', 'speakerR']]) { groups[gr].node.add(meshes[id]); const m = meshes[id].material; m.userData = { o: 1, t: false, d: true }; groups[gr].mats.push(m); }
+
+  mover = new T.Mesh(new T.BoxGeometry(.009, .315, .315).translate(0, .1575, 0), new T.MeshStandardMaterial({ roughness: .5, emissive: 0xff4a10, emissiveIntensity: .22 })); mover.visible = false; mover.matrixAutoUpdate = false; scene.add(mover);
+  PLACES.forEach(p => fill(p));
 
   // the pip
   pip = new T.Group(); const hot = new T.MeshBasicMaterial({ color: 0xff2208, depthTest: false, transparent: true }), white = new T.MeshBasicMaterial({ color: 0xfff3d6, depthTest: false, transparent: true });
@@ -63,14 +81,14 @@ function build() {
   hero = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xff3a0c })); hero.matrixAutoUpdate = false; hero.visible = false; scene.add(hero);
   ctl = new T.OrbitControls(cam, $('room')); ctl.enableDamping = !calm; ctl.dampingFactor = .08; ctl.minPolarAngle = .3; ctl.maxPolarAngle = 1.5; ctl.minZoom = .14; ctl.maxZoom = 5; ctl.addEventListener('change', () => dirty = true); ctl.addEventListener('start', () => tween = null);
   // tap a row in the room to browse it
-  let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
+  let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (mv) { if (mv.step === 'pick' && p.id !== mv.r.s) send(p); return; } if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
   new ResizeObserver(size).observe($('room').parentNode); size(); $('wait').hidden = true; loop(0);
 }
 // Isometric camera: parallel lines stay parallel. A view is [turn, tilt, target, half], where half = half the visible height in metres.
 const RAD = Math.PI / 180, ISO = [-45 * RAD, 36 * RAD], FAR = 14;
 const dirOf = (a, e) => V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
 let asp = 1;
-function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (!sel) go(...homeView(), true); else focus(true); dirty = true; }
+function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && mv.step !== 'pick') { if (mv.eye) frame(...mv.eye, true); } else if (mv) go(...spotView(), true); else if (!sel) go(...homeView(), true); else focus(true); dirty = true; }
 function homeView() { // fit the floor and the two far walls to the window
   const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), t = V(.4, .5, 2.4), P = [[-2.5, -.1, -.1], [-2.5, -.1, 4.95], [3.11, -.1, 4.95], [3.11, -.1, -.1], [-2.5, 2.49, -.1], [3.11, 2.49, -.1], [3.11, 2.49, 4.95]].map(p => V(...p).sub(t));
   const x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), h = Math.max((y1 - y0) / 2 * 1.1, (x1 - x0) / 2 / asp * 1.05);
@@ -78,7 +96,7 @@ function homeView() { // fit the floor and the two far walls to the window
 }
 // walls between the camera and the room are hidden, so you always look in
 function walls() { const x = cam.position.x - ctl.target.x, z = cam.position.z - ctl.target.z; for (const [n, on] of [['shelfWall', z > 0], ['windowWall', x < 0], ['sofaWall', z < 0]]) if (groups[n].node.visible !== on) { groups[n].node.visible = on; dirty = true; } }
-function sofaSide(now) { sel = null; $('card').hidden = true; draw(); pip.visible = hero.visible = false; pip.light.intensity = 0; doors(null, now); ghost([]); go(-135 * RAD, ISO[1], V(1.7, .85, 3.1), Math.max(1.75, 2.1 / asp), now); }
+function sofaSide(now) { dropMove(); sel = null; $('card').hidden = true; draw(); pip.visible = hero.visible = false; pip.light.intensity = 0; doors(null, now); ghost([]); go(-135 * RAD, ISO[1], V(1.7, .85, 3.1), Math.max(1.75, 2.1 / asp), now); }
 function put(a, e, t, h) { ctl.target.copy(t); cam.position.copy(t).addScaledVector(dirOf(a, e), FAR); cam.zoom = 1 / h; cam.updateProjectionMatrix(); ctl.update(); dirty = true; }
 function go(a, e, t, h, now) {
   if (now || calm) { tween = null; put(a, e, t, h); return; }
@@ -90,17 +108,18 @@ function ghost(names) { ghosts = new Set(names); for (const n in groups) { const
 const door = { tambour: { u: 0, to: 0, g: 'doorTambour' }, rattan: { u: 0, to: 0, g: 'doorRattan' } };
 function doors(open, now) { for (const n in door) { const d = door[n]; d.to = n === open ? 1 : 0; if ((now || calm) && d.u !== d.to) moveDoor(d, d.to); else if (d.u !== d.to) { d.from = d.u; d.s = performance.now(); } } }
 function moveDoor(d, u) { d.u = u; groups[d.g].set(u); ren.shadowMap.needsUpdate = true; dirty = true; }
-function focus(now) {
-  const p = sel.spot || place[sel.rec.s], k = sel.rec ? sel.rec.slot : Math.floor((p.n - 1) / 2), m = slotMatrix(p, k, sel.rec && !p.flat ? .035 : 0);
-  const yaw = (p.yaw || 0) * Math.PI / 180, pile = /^(pile|leaning)/.test(p.id);
+function focus(now) { const p = sel.spot || place[sel.rec.s]; frame(p, sel.rec ? sel.rec.slot : Math.max(0, Math.floor((p.n - 1) / 2)), !!sel.rec, now); }
+function tipOf(p, m) { return p.flat ? V(0, .004, 0).applyMatrix4(m) : V(0, p.kind === 'pile' ? .318 : p.door ? .2 : .285, p.kind === 'pile' ? 0 : .16).applyMatrix4(m); }
+function frame(p, k, one, now) { // turn the camera to slot k of a spot; one = light up that record
+  const m = slotMatrix(p, k, one && !p.flat ? .035 : 0), yaw = (p.yaw || 0) * Math.PI / 180, pile = p.kind === 'pile';
   // where the pip touches, and which way it points
-  let tip, dir;
-  if (p.flat) { tip = V(0, .004, .0).applyMatrix4(m); dir = V(-.05, 1, .35); }
-  else if (pile) { tip = V(0, .318, 0).applyMatrix4(m); dir = V(-.3, 1, .25); }
-  else if (p.door) { tip = V(0, .2, .16).applyMatrix4(m); dir = V(.4, 1, .3); }
-  else { tip = V(0, .285, .16).applyMatrix4(m); dir = V(.12, 1, .5).applyAxisAngle(V(0, 1, 0), yaw); }
+  const tip = tipOf(p, m); let dir;
+  if (p.flat) { dir = V(-.05, 1, .35); }
+  else if (pile) { dir = V(-.3, 1, .25); }
+  else if (p.door) { dir = V(.4, 1, .3); }
+  else { dir = V(.12, 1, .5).applyAxisAngle(V(0, 1, 0), yaw); }
   dir.normalize(); pip.position.copy(tip); pip.quaternion.setFromUnitVectors(V(0, 0, 1), dir); pip.userData.tip = tip; pip.userData.dir = dir; pip.visible = true; pip.light.position.copy(tip).addScaledVector(dir, .16); pip.light.intensity = .05;
-  hero.visible = !!sel.rec; if (sel.rec) hero.matrix.copy(m).multiply(p.flat ? new T.Matrix4().makeScale(.318, .0052, .318) : new T.Matrix4().makeTranslation(0, .1575, 0).multiply(new T.Matrix4().makeScale(Math.max(.0055, p.w / p.n), .317, .317)));
+  hero.visible = !!one; if (one) hero.matrix.copy(m).multiply(p.flat ? new T.Matrix4().makeScale(.318, .0052, .318) : new T.Matrix4().makeTranslation(0, .1575, 0).multiply(new T.Matrix4().makeScale(Math.max(.0055, p.t), .317, .317)));
   const h = p.dist * .62 * (asp < 1.2 ? 1.1 : 1);
   doors(p.door, now); ghost(p.ghost || []); go(p.turn === undefined ? ISO[0] : p.turn * RAD, ISO[1], tip.clone().add(V(0, (slim.matches ? -.06 : -.26) * h, 0)), h, now);
 }
@@ -108,7 +127,8 @@ function loop(t) {
   requestAnimationFrame(loop);
   if (tween) { const w = tween, u = Math.min(1, (performance.now() - w.s) / 1100), k = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, mix = (p, q) => p + (q - p) * k; put(mix(w.a0, w.a), mix(w.e0, w.e), w.t0.clone().lerp(w.t, k), w.h0 * Math.pow(w.h / w.h0, k)); if (u === 1) tween = null; }
   for (const n in door) { const d = door[n]; if (d.u !== d.to) { const k = Math.min(1, Math.max(0, performance.now() - d.s - (d.to ? 350 : 0)) / 900), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k); moveDoor(d, k === 1 ? d.to : d.from + (d.to - d.from) * e); } }
-  ctl.update(); walls();
+  if (act) { const a = act, k = a.ms ? Math.min(1, Math.max(0, performance.now() - a.s) / a.ms) : 1; a.fn(k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)); dirty = true; if (k === 1) { if (act === a) act = null; a.ok(); } }
+  ctl.update(); walls(); if (dirty) spots();
   if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm) dirty = true; }
   if (dirty && !window.HOLD) { ren.render(scene, cam); dirty = false; }
 }
@@ -134,6 +154,7 @@ function genreBar() { // back button plus subgenre chips; it scrolls away with t
   if (subs.length) li.append(chip('All ' + n(), !sub, () => pickGenre(genre)), ...subs.map(b => chip(b + ' ' + n(b), sub === b, () => pickGenre(genre, sub === b ? null : b)))); return li;
 }
 function draw() {
+  if (mv && mv.step === 'pick') { $('list').replaceChildren(...PLACES.filter(p => p.id !== mv.r.s).map(p => item(p.name, p.hint, p.recs.length, '#ff5a1f', () => send(p)))); return; }
   const q = $('q').value.trim(), out = [], cur = sel && sel.rec; $('clear').hidden = !q; for (const t of ['album', 'place', 'genre']) $('t-' + t).setAttribute('aria-pressed', tab === t);
   if (tab === 'place' && !q) {
     for (const p of PLACES) { out.push(item(p.name, p.hint, p.recs.length || '', p.recs.length ? '#ff5a1f' : '#8aa0a3', () => choose({ spot: p }), sel && sel.spot === p)); if (sel && sel.spot === p) p.recs.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), false, r))); }
@@ -151,20 +172,75 @@ function draw() {
   $('list').replaceChildren(...out);
 }
 function choose(s) {
+  dropMove();
   const was = $('list').scrollTop; sel = s; draw(); $('list').scrollTop = was; const p = s.spot || place[s.rec.s], r = s.rec;
   $('card').hidden = false; $('c-t').textContent = r ? r.t : p.name; $('c-a').textContent = r ? r.a : p.hint;
   $('c-g').replaceChildren(...(r ? [...r.g.map(g => chip(g, false, () => pickGenre(g))), ...r.b.map(b => chip(b, false, () => pickGenre(r.g.find(g => (GENRES[g] || []).includes(b)), b)))] : [])); $('c-g').hidden = !r;
-  const w = $('c-w'); w.replaceChildren(); const pile = p.flat || /^(pile|leaning)/.test(p.id);
+  const w = $('c-w'); w.replaceChildren(); const pile = p.kind !== 'row';
   if (r) { w.append(el('b', p.name), document.createTextNode(p.flat ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the top. ' : ', on top. ') + p.hint + '.' : pile ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the front. ' : ', front cover. ') + p.hint + '.' : ', ' + words(r.f) + '.')); } else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
   let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (r && !pile) { const i = p.recs.indexOf(r), ok = x => !/visible/.test(x.t), a = p.recs.slice(0, i).reverse().find(ok), b = p.recs.slice(i + 1).find(ok); const near = [a && a.t, b && b.t].filter(Boolean); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
   $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
+  buttons(...(r ? [['Move location', () => pick(r), 1], ...(ops.length && ops[ops.length - 1].r === r.oid ? [['Undo move', () => { ops.pop(); keep(); replay(); PLACES.forEach(q => fill(q)); choose({ rec: r }); }]] : [])] : []));
   if (ren) focus();
 }
-function home() { sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
-$('q').oninput = () => { draw(); $('list').scrollTop = 0; };
+// ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
+function buttons(...L) { $('c-b').replaceChildren(...L.map(([t, fn, main]) => { const b = el('button', t); if (main) b.className = 'main'; b.onclick = fn; return b; })); $('c-b').hidden = !L.length; }
+function ask(title, by, text, ...L) { $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
+function pick(r) {
+  dropMove(); mv = { r, step: 'pick' }; ask('Move “' + r.t + '”', 'Now in: ' + place[r.s].name, ['Tap a glowing pip in the room, or choose a spot from the list.'], ['Cancel', () => choose({ rec: r })]);
+  draw(); $('list').scrollTop = 0; document.querySelector('.tools').hidden = true; if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...spotView());
+  $('spots').hidden = false; $('spots').replaceChildren(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), ...PLACES.filter(p => p.id !== r.s).map(p => { const b = el('button'); b.p = p; b.title = p.name; b.setAttribute('aria-label', 'Move to ' + p.name); b.onclick = () => send(p); return b; })); dirty = true;
+}
+function spotView() { // just close enough in to see every storage spot
+  const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), P = PLACES.map(p => tipOf(p, slotMatrix(p, Math.max(0, Math.floor((p.n - 1) / 2))))), x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y);
+  return [a, e, R.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(U, (y0 + y1) / 2).addScaledVector(dirOf(a, e), dirOf(a, e).dot(V(.4, .5, 2.4))), Math.max((y1 - y0) / 2 * 1.35, (x1 - x0) / 2 / asp * 1.16)];
+}
+function spots() { // keep the pips over their spots, nudged apart so each can be tapped
+  if (!mv || mv.step !== 'pick') return; const W = $('room').clientWidth, H = $('room').clientHeight, gap = slim.matches ? 28 : 34;
+  const L = [...$('spots').querySelectorAll('button')].map(b => { const v = tipOf(b.p, slotMatrix(b.p, Math.max(0, Math.floor((b.p.n - 1) / 2)))).project(cam), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; return { b, x, y, ax: x, ay: y, on: x > -9 && y > -9 && x < W + 9 && y < H + 9 }; }), S = L.filter(q => q.on);
+  for (let i = 0; i < 90; i++) { for (const q of S) { q.x += (q.ax - q.x) * .03; q.y += (q.ay - q.y) * .03; } for (let a = 0; a < S.length; a++) for (let c = a + 1; c < S.length; c++) { const p = S[a], q = S[c]; let dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d < .01) { dx = .1 + a * .01; dy = .1; d = Math.hypot(dx, dy); } if (d < gap) { const u = (gap - d) / d / 2; p.x -= dx * u; p.y -= dy * u; q.x += dx * u; q.y += dy * u; } } for (const q of S) { q.x = Math.min(W - 20, Math.max(20, q.x)); q.y = Math.min(H - 20, Math.max(20, q.y)); } }
+  let d = ''; for (const q of L) { q.b.hidden = !q.on; if (!q.on) continue; q.b.style.transform = 'translate(' + (q.x - 22).toFixed(1) + 'px,' + (q.y - 22).toFixed(1) + 'px)'; if (Math.hypot(q.x - q.ax, q.y - q.ay) > 5) d += 'M' + q.x.toFixed(1) + ' ' + q.y.toFixed(1) + 'L' + q.ax.toFixed(1) + ' ' + q.ay.toFixed(1); }
+  const g = $('spots').firstChild; g.innerHTML = '<path d="' + d + '"/>';
+}
+const crew = a => norm(a).replace(/^the /, '').replace(/ (trio|quartet|quintet|sextet|orchestra|big band|band)$/, '');
+function advise(r, p) { // where the record should go in spot p, and why
+  if (p.kind === 'flat') return { at: 'first', why: p.n ? 'Place it on the top of the pile.' : 'Lay it flat here.', go: 'Place on top', more: p.n ? [['Place at bottom', 'last']] : [] };
+  if (p.kind === 'pile') return { at: 'first', why: p.n ? 'Place it at the front of the stack, cover facing out.' : 'Lean it here, cover facing out.', go: 'Place in front', more: p.n ? [['Place in back', 'last']] : [] };
+  const ends = [['Place at left end', 'first'], ['Place at right end', 'last']], L = p.recs, same = L.filter(q => crew(q.a) === crew(r.a)).pop();
+  if (same) return { at: 'after', x: same, why: 'Place it to the right of “' + same.t + '”, also by ' + same.a + '.', go: 'Place it there', more: ends };
+  const hits = q => q.b.filter(b => r.b.includes(b)).length, most = Math.max(0, ...L.map(hits)), kin = most ? L.filter(q => hits(q) === most).pop() : null;
+  if (kin) return { at: 'after', x: kin, why: 'No ' + r.a + ' here yet. Place it to the right of “' + kin.t + '” by ' + kin.a + ', also ' + kin.b.find(b => r.b.includes(b)) + '.', go: 'Place it there', more: ends };
+  return { at: 'last', why: p.n ? 'Nothing here by ' + r.a + ' or in the same subgenre. Place it at the far right end.' : 'This spot is empty. Place it here.', go: p.n ? 'Place at right end' : 'Place it here', more: p.n ? [ends[0]] : [] };
+}
+const slotFor = (p, at, x) => at === 'first' ? 0 : at === 'after' ? x.slot + 1 : p.n;
+function pose(p, k, out) { // a record standing or lying in slot k, or held just outside it
+  const m = slotMatrix(p, k); if (p.flat) { const h = new T.Matrix4().makeTranslation(0, out ? .1 : 0, out ? .37 : 0).multiply(m); return h.multiply(new T.Matrix4().makeRotationZ(Math.PI / 2)).multiply(new T.Matrix4().makeTranslation(0, -.1575, 0)); }
+  return m.multiply(new T.Matrix4().makeTranslation(0, out && p.kind === 'pile' ? .37 : 0, out && p.kind === 'row' ? .37 : 0));
+}
+const play = (ms, fn) => new Promise(ok => { act = { s: performance.now(), ms: calm ? 0 : ms, fn, ok }; });
+function glide(A, B, arc) { const part = M => { const o = [V(0, 0, 0), new T.Quaternion(), V(1, 1, 1)]; M.decompose(...o); return o; }, a = part(A), b = part(B); return k => { const v = a[0].clone().lerp(b[0], k); v.y += Math.sin(k * Math.PI) * (arc || 0); mover.matrix.compose(v, a[1].clone().slerp(b[1], k), a[2].clone().lerp(b[2], k)); mover.matrixWorldNeedsUpdate = true; }; }
+async function send(p) {
+  const r = mv.r, from = place[r.s], plan = advise(r, p), me = mv = { r, to: p, step: 'place' }; $('spots').hidden = true; document.querySelector('.tools').hidden = false; draw();
+  ask('Move “' + r.t + '”', 'To: ' + p.name, [plan.why], [plan.go, () => settle(me, plan.at, plan.x), 1], ...plan.more.map(([t, at]) => [t, () => settle(me, at)]), ['Pick another spot', () => pick(r)], ['Cancel', () => choose({ rec: r })]);
+  if (!ren) { me.ready = true; return; }
+  me.eye = [from, r.slot, true]; frame(...me.eye); await play(1300, () => {}); if (mv !== me) return;
+  mover.material.color.set(r.c).convertSRGBToLinear(); const A = pose(from, r.slot), B = pose(from, r.slot, 1), k = slotFor(p, plan.at, plan.x), C = pose(p, Math.min(k, Math.max(0, p.n - (p.flat ? 0 : 1))), 1);
+  hero.visible = pip.visible = false; pip.light.intensity = 0; glide(A, B)(0); mover.visible = true; fill(from, r); await play(700, glide(A, B)); if (mv !== me) return;
+  me.eye = [p, Math.min(k, Math.max(0, p.n - 1)), false]; frame(...me.eye); await play(1300, glide(B, C, .25)); if (mv !== me) return;
+  me.at = C; me.ready = true; if (me.want) settle(me, ...me.want);
+}
+async function settle(me, at, x) { // put it in the chosen place
+  if (mv !== me || me.step === 'in') return; for (const b of $('c-b').children) b.disabled = true; if (!me.ready) { me.want = [at, x]; return; }
+  me.step = 'in'; const { r, to: p } = me, from = place[r.s]; ops.push({ r: r.oid, to: p.id, at, ...(x ? { x: x.oid } : {}) }); keep(); replay();
+  if (ren) { fill(from); fill(p, r); me.eye = [p, r.slot, false]; frame(...me.eye); const D = pose(p, r.slot, 1), E = pose(p, r.slot); await play(550, glide(me.at, D)); if (mv === me) await play(700, glide(D, E)); if (mv !== me) return; }
+  mv = null; mover && (mover.visible = false); fill(p); choose({ rec: r }); if (!kept) { $('c-o').textContent = 'This browser couldn’t save the move, so it will be forgotten when the page closes.'; $('c-o').hidden = false; }
+}
+function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden = true; document.querySelector('.tools').hidden = false; if (ren) { mover.visible = false; PLACES.forEach(p => fill(p)); } }
+function home() { dropMove(); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
+$('q').oninput = () => { if (mv) home(); draw(); $('list').scrollTop = 0; };
 $('q').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('li:not(.chips) button'); if (b && $('q').value.trim()) b.click(); } };
 $('clear').onclick = () => { $('q').value = ''; draw(); $('q').focus(); }; $('shut').onclick = $('home').onclick = home; $('sofa').onclick = () => ren && sofaSide();
-$('t-album').onclick = () => { tab = 'album'; draw(); }; $('t-genre').onclick = () => pickGenre(null); $('t-place').onclick = () => { tab = 'place'; $('q').value = ''; draw(); };
+$('t-album').onclick = () => { if (mv) home(); tab = 'album'; draw(); }; $('t-genre').onclick = () => { if (mv) home(); pickGenre(null); }; $('t-place').onclick = () => { if (mv) home(); tab = 'place'; $('q').value = ''; draw(); };
 $('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-pressed', showHoli); groups.holiday.node.visible = showHoli; ren.shadowMap.needsUpdate = true; dirty = true; };
 addEventListener('claude:export', e => e.detail.setRows('#list', RECS.map(r => ({ Artist: r.a, Album: r.t, Genre: r.g.join(', '), Subgenre: r.b.join(', '), Location: place[r.s].name, Position: words(r.f), Note: r.u ? 'best guess' : '' }))));
 if (!RECS.length) tab = 'place'; draw();
