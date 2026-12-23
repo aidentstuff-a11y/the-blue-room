@@ -72,6 +72,35 @@ function catchUp(show) { // show changes from other phones, but never in the mid
 // on a phone the card sits between the room and the search box, so it never covers the row or an opening door
 const slim = matchMedia('(max-width:860px)'), seat = () => (slim.matches ? document.querySelector('aside') : document.querySelector('main')).insertAdjacentElement(slim.matches ? 'afterbegin' : 'beforeend', $('card')); seat(); slim.addEventListener('change', seat);
 
+// ---------- on a phone the panel is a sheet: half way up under the room, or pulled up with the room dimmed behind it
+const sheet = (() => {
+  const box = document.querySelector('aside'), list = $('list'), veil = $('veil'), root = document.documentElement, on = () => slim.matches, span = () => box.offsetHeight * 34 / 88; // how far down "half" sits; same numbers as in index.html
+  let up = false, at = 0, timer = 0, fling = 0, moving = false;
+  const show = (p, ms) => { at = p; const t = ms ? 'transform ' + ms + 'ms cubic-bezier(.2,.8,.2,1)' : 'none'; box.style.transition = t; box.style.transform = 'translate3d(0,' + p + 'px,0)'; veil.style.transition = ms ? 'opacity ' + ms + 'ms' : 'none'; veil.style.opacity = Math.max(0, 1 - p / span()); };
+  const lift = () => { clearTimeout(timer); moving = true; const m = new DOMMatrix(getComputedStyle(box).transform); root.classList.remove('rest'); show(m.m42 || 0); return at; }; // take hold of it wherever it is
+  const row = () => { const li = list.querySelector('[aria-current=true]'); if (!li) return; const room = list.clientHeight - (up || root.classList.contains('rest') ? 0 : span()), y = li.offsetTop - list.offsetTop; if (y < list.scrollTop || y + li.offsetHeight > list.scrollTop + room) list.scrollTo({ top: Math.max(0, y - 1), behavior: calm ? 'auto' : 'smooth' }); };
+  function go(high, speed = 0) { // speed in px per ms
+    if (!on()) return; if (!moving && high === up) return; const from = lift(), to = high ? 0 : span(); up = high; root.classList.toggle('up', up); $('grab').setAttribute('aria-expanded', up); box.offsetWidth;
+    const ms = calm ? 0 : Math.round(Math.min(420, Math.max(200, Math.abs(speed) > .4 ? Math.abs(to - from) / Math.abs(speed) * 1.6 : 380))); show(to, ms); if (!up) row(); timer = setTimeout(() => { moving = false; box.style.transition = box.style.transform = veil.style.transition = veil.style.opacity = ''; root.classList.toggle('rest', !up); dirty = true; }, ms + 30);
+  }
+  function glideOn(v) { let t0 = performance.now(); const step = t => { const dt = Math.min(40, t - t0); t0 = t; list.scrollTop += v * dt; v *= Math.pow(.997, dt); fling = Math.abs(v) > .03 ? requestAnimationFrame(step) : 0; }; fling = requestAnimationFrame(step); }
+  let g = null; // the finger: null, or { mode: undefined | 'no' | 'drag' }
+  box.addEventListener('touchstart', e => { cancelAnimationFrame(fling); g = on() && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, inList: list.contains(e.target), log: [] } : null; }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!g || g.mode === 'no') return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.mode) { if (!dx && !dy) return; const down = dy > 0; g.mode = Math.abs(dx) > Math.abs(dy) || !e.cancelable || (g.inList && (up ? !down || list.scrollTop > 0 : down && list.scrollTop > 0)) ? 'no' : 'drag'; if (g.mode === 'no') return; g.high = up; g.from = lift(); g.y = t.clientY; g.top = list.scrollTop; return e.preventDefault(); }
+    e.preventDefault(); const D = span(); let p = g.from + dy; g.over = 0; if (p < 0) { if (g.inList) { g.over = -p; list.scrollTop = g.top - p; } p = 0; } if (p > D) p = D + (p - D) * .2; show(p); g.log.push([e.timeStamp, t.clientY]); if (g.log.length > 6) g.log.shift();
+  }, { passive: false });
+  const drop = e => {
+    const f = g; g = null; if (!f || f.mode !== 'drag') return; const L = f.log.filter(q => e.timeStamp - q[0] < 110), a = L[0], b = L[L.length - 1], v = a && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0, moved = at - f.from;
+    if (f.over) { go(true); if (v < -.1) glideOn(-v); return; } go(Math.abs(v) > .25 ? v < 0 : f.high ? moved < 70 : moved < -45, v);
+  };
+  box.addEventListener('touchend', drop); box.addEventListener('touchcancel', drop);
+  let quiet = 0; list.addEventListener('wheel', e => { if (!on() || moving || e.timeStamp < quiet) return; if (!up && e.deltaY > 0) go(true); else if (up && e.deltaY < -4 && list.scrollTop <= 0) go(false); else return; quiet = e.timeStamp + 700; }, { passive: true });
+  $('grab').onclick = () => go(!up); veil.onclick = () => go(false); slim.addEventListener('change', () => { up = moving = false; clearTimeout(timer); box.style.cssText = veil.style.cssText = ''; root.classList.remove('up'); root.classList.add('rest'); });
+  return { go, row, get calm() { return !on() || (!up && !moving); } };
+})();
+
 // ---------- scene
 let scene, cam, ctl, ren, groups, pip, hero, mover, act = null, mv = null, meshes = {}, tween = null, sel = null, dirty = true, ghosts = new Set();
 const PAL = ['#f2ede2', '#e9e2d3', '#f6f2ea', '#dcd5c6', '#2a2a2d', '#c9c3b6', '#efe8da', '#b8323a', '#3d3f45', '#a7adb0', '#d8c8a4', '#35608f', '#e6dfd0', '#5d4c42'];
@@ -196,7 +225,7 @@ function loop(t) {
   if (act) { const a = act, k = a.ms ? Math.min(1, Math.max(0, performance.now() - a.s) / a.ms) : 1; a.fn(k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)); dirty = true; if (k === 1) { if (act === a) act = null; a.ok(); } }
   if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + .03) : Math.max(0, night - .03); lit.set(night); }
   ctl.update(); walls(); if (dirty) { spots(); lit.zoom(); }
-  if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm) dirty = true; }
+  if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm && sheet.calm) dirty = true; }
   if (dirty && !window.HOLD) { ren.render(scene, cam); dirty = false; }
 }
 window.VF = { state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); lit.zoom(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); lit.zoom(); ren.render(scene, cam); }, place, lamps(u) { night = nightTo = u; lit.set(u); lit.zoom(); ren.shadowMap.needsUpdate = true; } };
@@ -262,12 +291,12 @@ function choose(s) {
   let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (r && !pile) { const i = p.recs.indexOf(r), ok = x => !/visible/.test(x.t), a = p.recs.slice(0, i).reverse().find(ok), b = p.recs.slice(i + 1).find(ok); const near = [a && a.t, b && b.t].filter(Boolean); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
   $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
   const u = r && latest(); buttons(...(r ? [['Move location', () => pick(r), 1], ['Edit details', () => form(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
-  document.querySelector('aside').scrollTop = 0; if (ren) focus();
+  if (slim.matches) { $('q').blur(); sheet.go(false); sheet.row(); } if (ren) focus();
 }
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
 function buttons(...L) { $('c-b').replaceChildren(...L.map(([t, fn, main]) => { const b = el('button', t); if (main) b.className = 'main'; b.onclick = fn; return b; })); $('c-b').hidden = !L.length; }
 const noSleeve = () => { $('c-p').hidden = true; delete $('c-p').dataset.k; };
-function ask(title, by, text, ...L) { noSleeve(); $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
+function ask(title, by, text, ...L) { noSleeve(); sheet.go(false); $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
 // the room's storage in three areas: box = [left, right, bottom, top] seen head on, no box = isometric; at = where the area's pip points
 const AREAS = [
   { id: 'shelving', name: 'Shelving', hint: 'The long pine shelves', of: ['pine-jazz', 'pine-floor-l', 'pine-floor'], at: [-1.35, 1.0, .3], box: [-2.42, -.12, 0, 1.75], ghost: ['chair', 'holiday', 'stump', 'table', 'bed', 'sofa', 'speakerL', 'piles'] },
@@ -347,7 +376,7 @@ async function undo(r, step) { // take back the last move: the record slides out
   mv = null; mover.visible = false; fill(p); choose({ rec: r });
 }
 function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden = true; document.querySelector('.tools').hidden = false; if (ren) { mover.visible = false; PLACES.forEach(p => fill(p)); } }
-function home() { dropMove(); catchUp(); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
+function home() { dropMove(); catchUp(); sheet.go(false); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
 // ---------- add, edit and remove
 let doc = null; // what the form is showing: { r: record or null, g, b, p }
 const FROM = [[/jazz/i, 'Jazz'], [/hip.?hop|rap/i, 'Hip-Hop'], [/r&b|soul|funk/i, 'Soul, R&B & Funk'], [/christmas|holiday/i, 'Christmas'], [/country|folk|americana|bluegrass/i, 'Country & Folk'], [/classical|opera/i, 'Classical'], [/reggae/i, 'Reggae'], [/soundtrack|musical/i, 'Stage & Screen'], [/electronic|dance/i, 'Electronic'], [/blues/i, 'Blues'], [/latin|brazil/i, 'Latin'], [/hawaii/i, 'Hawaiian & Exotica'], [/vocal|easy/i, 'Vocal & Traditional Pop'], [/rock|alternative|metal|punk|songwriter/i, 'Rock'], [/pop/i, 'Pop'], [/world|african/i, 'World']];
@@ -374,7 +403,8 @@ $('f-form').onsubmit = e => {
 };
 $('f-del').onclick = () => { $('f-name').textContent = 'Remove “' + doc.r.t + '” from the catalog?'; $('f-main').hidden = true; $('f-sure').hidden = false; $('f-no').focus(); }; $('f-no').onclick = () => { $('f-main').hidden = false; $('f-sure').hidden = true; };
 $('f-yes').onclick = () => { const r = doc.r, was = place[r.s]; $('form').close(); if (RECS.includes(r)) commit({ k: 'del', r: r.oid }); const step = latest(); home(); fill(was); ask('Removed “' + r.t + '”', r.a, ['It’s no longer in the catalog.'], ['Undo', () => { takeBack(step); fill(was); choose({ rec: r }); }], ['Done', home, 1]); };
-$('q').oninput = () => { if (mv) home(); draw(); $('list').scrollTop = 0; };
+$('q').oninput = () => { if (mv) { home(); sheet.go(true); } draw(); $('list').scrollTop = 0; };
+$('q').onfocus = () => { if (!mv && slim.matches) { sheet.go(true); for (const t of [60, 380]) setTimeout(() => scrollTo(0, 0), t); } };
 $('q').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('li:not(.chips) button'); if (b && $('q').value.trim()) b.click(); } };
 $('clear').onclick = () => { $('q').value = ''; draw(); $('q').focus(); }; $('shut').onclick = $('home').onclick = home;
 $('t-album').onclick = () => { if (mv) home(); tab = 'album'; draw(); }; $('t-genre').onclick = () => { if (mv) home(); pickGenre(null); }; $('t-place').onclick = () => { if (mv) home(); tab = 'place'; $('q').value = ''; draw(); };
