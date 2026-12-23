@@ -17,7 +17,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* iOS fades the page a little below the status bar, so clear that too; adds nothing where there is no inset */
-body{padding-top:calc(env(safe-area-inset-top) + min(24px,env(safe-area-inset-top)))}#list{padding-bottom:calc(24px + env(safe-area-inset-bottom))}</style></head><body>
+:root{--in:calc(env(safe-area-inset-top) + min(24px,env(safe-area-inset-top)))}body{padding-top:var(--in)}#list{padding-bottom:calc(24px + env(safe-area-inset-bottom))}</style></head><body>
 <style>
 aside{background:var(--panel);display:flex;flex-direction:column;min-height:0;z-index:2}
 aside header{padding:20px 20px 12px}
@@ -128,14 +128,14 @@ dialog label,dialog .lab{display:block;font-weight:500;margin:14px 0 5px}dialog 
 <div id="f-sure" hidden><p id="f-name" style="margin:0;font-size:18px"></p><div class="acts"><button type="button" id="f-no">Keep it</button><button type="button" class="main" id="f-yes">Remove</button></div></div></form></div></dialog>
 <style>
 #grab,#veil{display:none}
-@media(max-width:860px){body{display:block;position:relative}
-main{position:absolute;inset:0 0 auto;height:calc(46% + 20px)}.tools{bottom:32px}
-aside{position:absolute;inset:12% 0 0;overflow:hidden;border-radius:20px 20px 0 0;box-shadow:0 -6px 26px #0006;transform:translate3d(0,38.636%,0);overscroll-behavior:contain;will-change:transform}
+@media(max-width:860px){body{display:block;position:relative;padding-top:0;--h:calc(100% - var(--in,0px))}
+main{position:absolute;inset:var(--in,0px) 0 auto;height:calc(var(--h)*.46 + 20px)}.tools{bottom:32px}
+aside{position:absolute;inset:calc(var(--in,0px) + var(--h)*.12) 0 0;overflow:hidden;border-radius:20px 20px 0 0;box-shadow:0 -6px 26px #0006;transform:translate3d(0,38.636%,0);overscroll-behavior:contain;will-change:transform}
 .up aside{transform:none}.rest aside::after{content:"";flex:none;height:38.636%}
 #grab{order:-1;display:grid;place-items:end center;flex:none;width:100%;height:24px;padding:0 0 6px;border:0;background:none;position:relative;touch-action:none}#grab i{width:40px;height:5px;border-radius:3px;background:var(--dim);opacity:.55}#grab::after{content:"";position:absolute;inset:0 0 -8px}
 #grab::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:linear-gradient(90deg,#1d2a47 0 14%,#f0b11e 0 26%,#ee7b22 0 37%,#d63a22 0 46%,#7d2030 0 54%,#d63a22 0 63%,#ee7b22 0 74%,#f0b11e 0 86%,#1d2a47 0)}#card:not([hidden])~#grab::before{display:none}
 #card:not([hidden])~#grab{height:18px}aside header{padding-top:4px}aside header::before{display:none}aside #card{padding-top:2px}
-#veil{display:block;position:absolute;inset:0;background:#0b0c1870;opacity:0;pointer-events:none;transition:none}.up #veil{opacity:1;pointer-events:auto}
+#veil{display:block;position:absolute;inset:calc(-1*var(--in,0px)) 0 0;background:#0b0c1870;opacity:0;pointer-events:none;transition:none}.up #veil{opacity:1;pointer-events:auto}
 #list{flex:1 1 0;min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}}
 </style>
 <div id="add" role="dialog" aria-modal="true" aria-labelledby="add-h" hidden><section tabindex="-1" style="outline:0">
