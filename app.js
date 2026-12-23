@@ -48,10 +48,10 @@ function build() {
   ren = new T.WebGLRenderer({ canvas: $('room'), antialias: true, alpha: true, preserveDrawingBuffer: !!window.TESTING }); ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
   ren.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   scene = new T.Scene(); cam = new T.OrthographicCamera(-1, 1, 1, -1, .1, 40);
-  scene.add(new T.HemisphereLight(0xfff3e0, 0x6a5a50, .62));
+  const sky = new T.HemisphereLight(0xfff3e0, 0x6a5a50, .62); scene.add(sky);
   const sun = new T.DirectionalLight(0xffe6c4, .85); sun.position.set(-2.4, 6, 6.4); sun.target.position.set(.2, .4, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4.2, right: 4.2, top: 4.2, bottom: -4.2, near: 1, far: 14 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .012; scene.add(sun, sun.target);
   const lamp = new T.PointLight(0xffa040, .22, 1.4); lamp.position.set(2.55, .95, 1.4); scene.add(lamp);
-  groups = window.buildRoom(scene, T);
+  groups = window.buildRoom(scene, T); lamps(sky, sun, lamp);
   // records as instances
   for (const p of PLACES) {
     const t = p.flat ? .004 : p.t * .86, g = p.flat ? new T.BoxGeometry(.315, t, .315) : new T.BoxGeometry(t, .315, .315); if (!p.flat) g.translate(0, .1575, 0);
@@ -84,6 +84,28 @@ function build() {
   let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (mv) { if (mv.step === 'area') open(mv.r, areaOf(p)); else if (mv.step === 'pick' && p.id !== mv.r.s) send(p); return; } if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
   new ResizeObserver(size).observe($('room').parentNode); size(); $('wait').hidden = true; loop(0);
 }
+// ---------- the small lights: turntable lamp, donut lamp, wire floor lamp and Christmas tree. night runs from 0 (as by day) to 1 (only these are on)
+let night = 0, nightTo = 0, lit = null;
+function lamps(sky, sun, dayLamp) {
+  const L = [], add = (gr, x, y, z, col, power, reach, shade) => { const l = new T.PointLight(col, 0, reach, 1.6); l.position.set(x, y, z); if (shade) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .03; l.shadow.camera.far = reach; l.shadow.bias = -.004; l.shadow.normalBias = .012; l.shadow.radius = 3; } l.userData = { gr, power }; l.visible = false; scene.add(l); L.push(l); };
+  add('unit', .2, 1.23, .13, 0xffe2b4, 1.7, 1.7, 1); add('crates', 2.66, .9, 1.42, 0xff7a1c, 1.9, 2.5, 1); add('table', .27, 1.5, 4.62, 0xffc078, 2.3, 4.8, 1); add('holiday', -1.3, .95, 1.85, 0xff9a78, .8, 2.3); add('holiday', -1.93, 2.36, 1.2, 0xffd890, .75, 1.7);
+  // soft round glow, drawn as light added on top
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), a = c.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, o] of [[0, 1], [.12, .75], [.3, .3], [.6, .07], [1, 0]]) a.addColorStop(k, 'rgba(255,255,255,' + o + ')'); c.fillStyle = a; c.fillRect(0, 0, 64, 64); const tx = new T.CanvasTexture(cv);
+  const H = [], halo = (gr, x, y, z, w, col, o) => { const q = new T.Sprite(new T.SpriteMaterial({ map: tx, color: col, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); q.position.set(x, y, z); q.scale.setScalar(w); q.userData = { gr, o }; q.visible = false; q.renderOrder = 6; scene.add(q); H.push(q); };
+  halo('unit', .2, 1.235, .1, .42, 0xffe6bd, .8); halo('crates', 2.72, .79, 1.375, .8, 0xff9a30, .55); halo('table', .27, 1.45, 4.62, .95, 0xffcf90, .6); halo('holiday', -1.93, 2.34, 1.13, .75, 0xffd080, .8);
+  // coloured bulbs wound around the tree
+  const p = [], k = [], col = ['#ff3a4a', '#ffb428', '#2fd0ff', '#39e07a', '#ff62c8', '#4a78ff', '#ffd98a'], at = []; for (let i = 0; i < 10; i++) { const r = .54 * (1 - i / 10.6), m = Math.round(4 + 22 * r / .54); for (let b = 0; b < m; b++) { const t = .015 + .1 * ((b * .618 + i * .3) % 1), a = b / m * 6.2832 + i * .9, w = r * (1 - t / .32) * (1 + .1 * Math.sin(a * 6.5 + i)) + .012; at.push([a, .34 + i * .185 + t, w]); } }
+  at.forEach(([t, y, r], i) => { p.push(-1.93 + Math.sin(t) * r, y, 1.12 + Math.cos(t) * r); const q = new T.Color(col[(i * 5 + (i >> 2)) % col.length]).convertSRGBToLinear(); k.push(q.r, q.g, q.b); });
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(k, 3));
+  const dots = [[.17, .4], [.06, 1]].map(([w, o]) => { const q = new T.Points(geo, new T.PointsMaterial({ map: tx, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: false })); q.userData = { gr: 'holiday', o, w }; q.visible = false; q.renderOrder = 6; scene.add(q); return q; });
+  const A = h => new T.Color(h), glowing = gr => groups[gr].mats.filter(m => m.vertexColors && m.emissive.getHex()), day = 0x9a4a10;
+  lit = { set(u) { // u = how far into the evening
+    sky.intensity = .62 + (.155 - .62) * u; sky.color.copy(A(0xfff3e0)).lerp(A(0xb9b6d8), u); sky.groundColor.copy(A(0x6a5a50)).lerp(A(0x4a3c46), u); sun.intensity = .85 + (.07 - .85) * u; sun.color.copy(A(0xffe6c4)).lerp(A(0x9db2ff), u); dayLamp.intensity = .22 * (1 - u);
+    const on = gr => u && !ghosts.has(gr) && (gr !== 'holiday' || showHoli); for (const l of L) { l.visible = u > 0; l.intensity = l.userData.power * u * (l.userData.gr !== 'holiday' || on('holiday') ? 1 : 0); } for (const h of [...H, ...dots]) { h.visible = !!on(h.userData.gr); h.material.opacity = h.userData.o * u; }
+    for (const [gr, c] of [['crates', 0xd8500a], ['holiday', 0xffc870]]) for (const m of glowing(gr)) { m.emissive.copy(A(day)).lerp(A(c), u); m.emissiveIntensity = .55 + .45 * u; } const b = groups.table.bulb; b.emissiveIntensity = .08 + .92 * u; dirty = true;
+  }, zoom() { if (night) for (const q of dots) q.material.size = q.userData.w * $('room').height / 2 * cam.zoom; } };
+}
+function lights(on) { nightTo = on ? 1 : 0; $('lite').setAttribute('aria-checked', on); document.documentElement.classList.toggle('night', on); document.querySelector('meta[name=theme-color]').content = on ? '#17161c' : '#f5eedd'; if (!ren) return; if (on) { lit.set(Math.max(night, .001)); ren.shadowMap.needsUpdate = true; } if (calm) lit.set(night = nightTo); dirty = true; }
 // Isometric camera: parallel lines stay parallel. A view is [turn, tilt, target, half], where half = half the visible height in metres.
 const RAD = Math.PI / 180, ISO = [-45 * RAD, 36 * RAD], FAR = 14;
 const dirOf = (a, e) => V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
@@ -102,7 +124,7 @@ function go(a, e, t, h, now) {
   const a0 = ctl.getAzimuthalAngle(); a = a0 + Math.atan2(Math.sin(a - a0), Math.cos(a - a0)); // shortest way round
   tween = { a0, e0: Math.PI / 2 - ctl.getPolarAngle(), t0: ctl.target.clone(), h0: 1 / cam.zoom, a, e, t, h, s: performance.now() };
 }
-function ghost(names) { ghosts = new Set(names); for (const n in groups) { const on = ghosts.has(n); groups[n].mats.forEach(m => { m.transparent = on || m.userData.t; m.opacity = on ? (m.userData.inst ? .02 : Math.min(.06, m.userData.o)) : m.userData.o; m.depthWrite = on ? false : m.userData.d; m.needsUpdate = true; }); groups[n].node.traverse(o => { if (o.isMesh) { if (o.userData.cs === undefined) o.userData.cs = o.castShadow; o.castShadow = o.userData.cs && !on; } }); } ren.shadowMap.needsUpdate = true; dirty = true; }
+function ghost(names) { ghosts = new Set(names); for (const n in groups) { const on = ghosts.has(n); groups[n].mats.forEach(m => { m.transparent = on || m.userData.t; m.opacity = on ? (m.userData.inst ? .02 : Math.min(.06, m.userData.o)) : m.userData.o; m.depthWrite = on ? false : m.userData.d; m.needsUpdate = true; }); groups[n].node.traverse(o => { if (o.isMesh) { if (o.userData.cs === undefined) o.userData.cs = o.castShadow; o.castShadow = o.userData.cs && !on; } }); } if (night || nightTo) lit.set(night); ren.shadowMap.needsUpdate = true; dirty = true; }
 // the two unit doors: the slatted one slides up, the rattan one folds down
 const door = { tambour: { u: 0, to: 0, g: 'doorTambour' }, rattan: { u: 0, to: 0, g: 'doorRattan' } };
 function doors(open, now) { for (const n in door) { const d = door[n]; d.to = n === open ? 1 : 0; if ((now || calm) && d.u !== d.to) moveDoor(d, d.to); else if (d.u !== d.to) { d.from = d.u; d.s = performance.now(); } } }
@@ -127,11 +149,12 @@ function loop(t) {
   if (tween) { const w = tween, u = Math.min(1, (performance.now() - w.s) / 1100), k = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, mix = (p, q) => p + (q - p) * k; put(mix(w.a0, w.a), mix(w.e0, w.e), w.t0.clone().lerp(w.t, k), w.h0 * Math.pow(w.h / w.h0, k)); if (u === 1) tween = null; }
   for (const n in door) { const d = door[n]; if (d.u !== d.to) { const k = Math.min(1, Math.max(0, performance.now() - d.s - (d.to ? 350 : 0)) / 900), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k); moveDoor(d, k === 1 ? d.to : d.from + (d.to - d.from) * e); } }
   if (act) { const a = act, k = a.ms ? Math.min(1, Math.max(0, performance.now() - a.s) / a.ms) : 1; a.fn(k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)); dirty = true; if (k === 1) { if (act === a) act = null; a.ok(); } }
-  ctl.update(); walls(); if (dirty) spots();
+  if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + .03) : Math.max(0, night - .03); lit.set(night); }
+  ctl.update(); walls(); if (dirty) { spots(); lit.zoom(); }
   if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm) dirty = true; }
   if (dirty && !window.HOLD) { ren.render(scene, cam); dirty = false; }
 }
-window.VF = { state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); ren.render(scene, cam); }, place };
+window.VF = { state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); lit.zoom(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); lit.zoom(); ren.render(scene, cam); }, place, lamps(u) { night = nightTo = u; lit.set(u); lit.zoom(); ren.shadowMap.needsUpdate = true; } };
 
 // ---------- list and card
 let tab = 'album', showHoli = true, genre = null, sub = null; // genre and sub are the filter used on the By genre tab
@@ -265,7 +288,8 @@ $('q').oninput = () => { if (mv) home(); draw(); $('list').scrollTop = 0; };
 $('q').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('li:not(.chips) button'); if (b && $('q').value.trim()) b.click(); } };
 $('clear').onclick = () => { $('q').value = ''; draw(); $('q').focus(); }; $('shut').onclick = $('home').onclick = home;
 $('t-album').onclick = () => { if (mv) home(); tab = 'album'; draw(); }; $('t-genre').onclick = () => { if (mv) home(); pickGenre(null); }; $('t-place').onclick = () => { if (mv) home(); tab = 'place'; $('q').value = ''; draw(); };
-$('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-checked', showHoli); if (!ren) return; groups.holiday.node.visible = showHoli; ren.shadowMap.needsUpdate = true; dirty = true; };
+$('lite').onclick = () => lights(!nightTo);
+$('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-checked', showHoli); if (!ren) return; groups.holiday.node.visible = showHoli; lit.set(night); ren.shadowMap.needsUpdate = true; dirty = true; };
 addEventListener('claude:export', e => e.detail.setRows('#list', RECS.map(r => ({ Artist: r.a, Album: r.t, Genre: r.g.join(', '), Subgenre: r.b.join(', '), Location: place[r.s].name, Position: words(r.f), Note: r.u ? 'best guess' : '' }))));
 if (!RECS.length) tab = 'place'; draw();
 try { build(); ren.shadowMap.needsUpdate = true; } catch (e) { console.error(e); $('wait').hidden = false; $('wait').textContent = 'The 3D room couldn’t start in this browser. Search still tells you where each record is.'; ren = null; }
