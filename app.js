@@ -256,16 +256,18 @@ function choose(s) {
   const was = $('list').scrollTop; sel = s; draw(); $('list').scrollTop = was; const p = s.spot || place[s.rec.s], r = s.rec;
   $('card').hidden = false; $('c-t').textContent = r ? r.t : p.name; $('c-a').textContent = r ? r.a : p.hint;
   $('c-g').replaceChildren(...(r ? [...r.g.map(g => chip(g, false, () => pickGenre(g))), ...r.b.map(b => chip(b, false, () => pickGenre(r.g.find(g => (GENRES[g] || []).includes(b)), b)))] : [])); $('c-g').hidden = !r;
+  if (r && window.SLEEVE) SLEEVE($('c-p'), r); else noSleeve();
   const w = $('c-w'); w.replaceChildren(); const pile = p.kind !== 'row';
   if (r) { w.append(el('b', p.name), document.createTextNode(p.flat ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the top. ' : ', on top. ') + p.hint + '.' : pile ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the front. ' : ', front cover. ') + p.hint + '.' : ', ' + words(r.f) + '.')); } else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
   let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (r && !pile) { const i = p.recs.indexOf(r), ok = x => !/visible/.test(x.t), a = p.recs.slice(0, i).reverse().find(ok), b = p.recs.slice(i + 1).find(ok); const near = [a && a.t, b && b.t].filter(Boolean); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
   $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
   const u = r && latest(); buttons(...(r ? [['Move location', () => pick(r), 1], ['Edit details', () => form(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
-  if (ren) focus();
+  document.querySelector('aside').scrollTop = 0; if (ren) focus();
 }
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
 function buttons(...L) { $('c-b').replaceChildren(...L.map(([t, fn, main]) => { const b = el('button', t); if (main) b.className = 'main'; b.onclick = fn; return b; })); $('c-b').hidden = !L.length; }
-function ask(title, by, text, ...L) { $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
+const noSleeve = () => { $('c-p').hidden = true; delete $('c-p').dataset.k; };
+function ask(title, by, text, ...L) { noSleeve(); $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
 // the room's storage in three areas: box = [left, right, bottom, top] seen head on, no box = isometric; at = where the area's pip points
 const AREAS = [
   { id: 'shelving', name: 'Shelving', hint: 'The long pine shelves', of: ['pine-jazz', 'pine-floor-l', 'pine-floor'], at: [-1.35, 1.0, .3], box: [-2.42, -.12, 0, 1.75], ghost: ['chair', 'holiday', 'stump', 'table', 'bed', 'sofa', 'speakerL', 'piles'] },
