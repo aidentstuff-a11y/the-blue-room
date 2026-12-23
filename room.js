@@ -64,9 +64,9 @@ window.buildRoom = function (scene, T) {
       ww.box(.02, y1 - y0, w, 3.09, (y0 + y1) / 2, m, '#33424a', { k: 'gloss' }); ww.box(.012, 1.33, w - .03, 3.07, 1.12, m, '#74857f');
       ww.box(.03, .022, w, 3.065, 1.79, m, '#23292c'); for (const s of [a + .009, b - .009]) ww.box(.03, y1 - y0, .018, 3.065, (y0 + y1) / 2, s, '#c9c4ba');
       for (let i = 0; i < 7; i++) ww.ball(.008, 3.055, y1 - .04 - i * .042, m + Math.sin(i * 2.2) * w * .3, '#ffe2a6', { k: 'glow', d: 0 }); }
-    // big black and white roadside print over the sofa
-    const motel = canvas(256, 180, (c, w, h) => { const q = c.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#8d8d8d'); q.addColorStop(1, '#b9b9b9'); c.fillStyle = q; c.fillRect(0, 0, w, h); c.fillStyle = '#4a4a4a'; c.fillRect(96, 90, 7, 90); c.fillRect(164, 84, 7, 96); c.save(); c.translate(126, 84); c.rotate(-.12); c.fillStyle = '#efefef'; c.fillRect(-76, -20, 152, 42); c.fillRect(-28, -52, 62, 20); c.beginPath(); c.moveTo(34, -58); c.lineTo(54, -42); c.lineTo(34, -26); c.fill(); c.strokeStyle = '#333'; c.lineWidth = 3; c.strokeRect(-76, -20, 152, 42); c.fillStyle = '#222'; c.font = '800 30px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('MOTEL', -6, 13); c.restore(); });
-    ww.box(.03, .92, 1.26, 2.932, 1.62, 2.76, '#ffffff'); ww.box(.008, .84, 1.18, 2.914, 1.62, 2.76, '#e9e9e7'); ww.tex(new T.PlaneGeometry(1.08, .76), 2.908, 1.62, 2.76, texMat(motel), { ry: -PI / 2 });
+    // framed print over the sofa: the real scan, see art.js
+    const motel = new T.Texture(); motel.encoding = T.sRGBEncoding; motel.anisotropy = 8; { const im = new Image(); im.onload = () => { motel.image = im; motel.needsUpdate = true; scene.userData.redraw && scene.userData.redraw(); }; im.src = window.PRINT; }
+    ww.box(.03, .92, 1.26, 2.932, 1.62, 2.76, '#ffffff'); ww.box(.008, .84, 1.18, 2.914, 1.62, 2.76, '#e9e9e7'); ww.tex(new T.PlaneGeometry(1.16, 0.7948), 2.908, 1.62, 2.76, texMat(motel), { ry: -PI / 2 });
     // cowhide: russet with a ragged white edge
     const hide = (k, ph, y, col) => { const pts = []; for (let i = 0; i < 44; i++) { const a = i / 44 * 2 * PI, q = k * (1 + .13 * Math.sin(a * 4 + .6) + .06 * Math.sin(a * 7 + ph) + .035 * Math.sin(a * 17 + ph * 3)); pts.push(new T.Vector2(Math.cos(a) * 1.22 * q, Math.sin(a) * .98 * q)); } g.geo(new T.ExtrudeGeometry(new T.Shape(pts), { depth: .006, bevelEnabled: false }), .95, y, 2.62, col, { rx: -PI / 2, j: .05 }); };
     hide(1, 0, .008, '#eee4d3'); hide(.88, 2.1, .0125, '#9a5426');

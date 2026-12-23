@@ -51,7 +51,7 @@ function build() {
   const sky = new T.HemisphereLight(0xfff3e0, 0x6a5a50, .62); scene.add(sky);
   const sun = new T.DirectionalLight(0xffe6c4, .85); sun.position.set(-2.4, 6, 6.4); sun.target.position.set(.2, .4, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4.2, right: 4.2, top: 4.2, bottom: -4.2, near: 1, far: 14 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .012; scene.add(sun, sun.target);
   const lamp = new T.PointLight(0xffa040, .22, 1.4); lamp.position.set(2.55, .95, 1.4); scene.add(lamp);
-  groups = window.buildRoom(scene, T); lamps(sky, sun, lamp);
+  scene.userData.redraw = () => dirty = true; groups = window.buildRoom(scene, T); lamps(sky, sun, lamp);
   // records as instances
   for (const p of PLACES) {
     const t = p.flat ? .004 : p.t * .86, g = p.flat ? new T.BoxGeometry(.315, t, .315) : new T.BoxGeometry(t, .315, .315); if (!p.flat) g.translate(0, .1575, 0);
