@@ -292,5 +292,5 @@ $('lite').onclick = () => lights(!nightTo);
 $('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-checked', showHoli); if (!ren) return; groups.holiday.node.visible = showHoli; lit.set(night); ren.shadowMap.needsUpdate = true; dirty = true; };
 addEventListener('claude:export', e => e.detail.setRows('#list', RECS.map(r => ({ Artist: r.a, Album: r.t, Genre: r.g.join(', '), Subgenre: r.b.join(', '), Location: place[r.s].name, Position: words(r.f), Note: r.u ? 'best guess' : '' }))));
 if (!RECS.length) tab = 'place'; draw();
-try { build(); ren.shadowMap.needsUpdate = true; } catch (e) { console.error(e); $('wait').hidden = false; $('wait').textContent = 'The 3D room couldn’t start in this browser. Search still tells you where each record is.'; ren = null; }
+try { build(); night = 1; lights(true); ren.shadowMap.needsUpdate = true; } catch (e) { console.error(e); $('wait').hidden = false; $('wait').textContent = 'The 3D room couldn’t start in this browser. Search still tells you where each record is.'; ren = null; }
 }
