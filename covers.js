@@ -87,7 +87,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const gate = gap => { let at = 0; return async () => { const t = Math.max(Date.now(), at); at = t + gap; await wait(t - Date.now()); }; }, dz = gate(120), it = gate(3200);
 async function deezer(q, tries = 0) { await dz(); const d = await jsonp('https://api.deezer.com/search/album?output=jsonp&limit=12&q=' + encodeURIComponent(q), 'callback'); if (d.error && tries < 4) { await wait(5000); return deezer(q, tries + 1); } return (d.data || []).filter(x => x.md5_image).map(x => ({ t: x.title, a: x.artist.name, p: 'd' + x.md5_image })); }
 let rest = 0; // set when Apple asks for a break
-async function apple(q) { if (!deep && Date.now() < rest) throw 0; await it(); const d = await jsonp('https://itunes.apple.com/search?entity=album&country=US&limit=12&term=' + encodeURIComponent(q), 'callback'); return (d.results || []).filter(x => x.artworkUrl100).map(x => ({ t: x.collectionName, a: x.artistName, p: x.artworkUrl100.replace(/\/[^/]*$/, '/') })); }
+async function apple(q) { if (!deep && Date.now() < rest) throw 0; await it(); const d = await jsonp('https://itunes.apple.com/search?entity=album&country=US&limit=12&term=' + encodeURIComponent(q), 'callback'); return (d.results || []).filter(x => x.artworkUrl100).map(x => ({ t: x.collectionName, a: x.artistName, g: x.primaryGenreName, p: x.artworkUrl100.replace(/\/[^/]*$/, '/') })); }
 // MusicBrainz and its Cover Art Archive: slower, but good on rare pressings
 const mbz = gate(1150), shows = u => new Promise(ok => { const m = new Image(); m.onload = () => ok(m.naturalWidth > 1); m.onerror = () => ok(false); m.src = u; });
 async function brainz(r, fix) {
@@ -119,11 +119,15 @@ async function look(r) { let shy = 0; // -> [picture, matched title, matched art
 }
 const src = (p, s) => p[0] === 'w' ? p.slice(1) : p[0] === 'a' ? 'https://archive.org/services/img/' + p.slice(1) : p[0] === 'm' || p[0] === 'g' ? 'https://coverartarchive.org/release' + (p[0] === 'g' ? '-group' : '') + '/' + p.slice(1) + '/front-250' : p[0] === 'd' ? 'https://cdn-images.dzcdn.net/images/cover/' + p.slice(1) + '/' + s + 'x' + s + '-000000-80-0-0.jpg' : p + s + 'x' + s + 'bb.jpg';
 const id = r => r.a + '|' + r.t, memo = r => { const f = FIX[id(r)]; return id(r) + (f === undefined ? '' : '#' + f); }, busy = {};
-const find = r => { const k = memo(r); if (PIN[id(r)]) return Promise.resolve([PIN[id(r)], r.t, 'pinned']); if (NONE.has(id(r))) return Promise.resolve(-2); if (mem[k] && !(deep && mem[k] === -2)) return Promise.resolve(mem[k]); return busy[k] || (busy[k] = look(r).then(v => { if (v !== null) { mem[k] = v; save(); } return v; }).finally(() => delete busy[k])); };
+const find = r => { if (r.p) return Promise.resolve([r.p, r.t, 'chosen']); const k = memo(r); if (PIN[id(r)]) return Promise.resolve([PIN[id(r)], r.t, 'pinned']); if (NONE.has(id(r))) return Promise.resolve(-2); if (mem[k] && !(deep && mem[k] === -2)) return Promise.resolve(mem[k]); return busy[k] || (busy[k] = look(r).then(v => { if (v !== null) { mem[k] = v; save(); } return v; }).finally(() => delete busy[k])); };
 let off = 0, live = 0; const line = [];
 function pump() { while (live < 6 && line.length) { const [box, r] = line.pop(); if (!box.isConnected || Date.now() < off) continue; live++; find(r).then(v => paint(box, v), () => { off = Date.now() + 60000; }).finally(() => { live--; pump(); }); } }
 function paint(box, v) { if (!v || v === -2 || box.firstChild) return; const m = new Image(); m.alt = ''; m.decoding = 'async'; m.onload = () => m.className = 'in'; m.onerror = () => m.remove(); m.src = src(v[0], 120); box.append(m); }
 const eye = new IntersectionObserver(L => { for (const e of L) if (e.isIntersecting) { eye.unobserve(e.target); line.push([e.target, e.target.rec]); } pump(); }, { rootMargin: '300px' });
+window.ALBUMS = async q => { // album search for the "Add a record" form
+  const [d, a] = (await Promise.allSettled([deezer(q), apple(q)])).map(x => x.value || []), out = [], at = {}; if (!d.length && !a.length) return [];
+  for (const x of [...d.slice(0, 6), ...a.slice(0, 6), ...d.slice(6), ...a.slice(6)]) { const t = x.t.replace(/ - (Single|EP)$/, ''), k = norm(bare(t) + ' ' + x.a); if (at[k]) { at[k].g = at[k].g || x.g; continue; } out.push(at[k] = { t, a: x.a, g: x.g, p: x.p, src: src(x.p, 120) }); } return out.slice(0, 8);
+};
 window.COVER = (box, r) => { box.rec = r; eye.observe(box); };
 if (location.search === '?covers') addEventListener('load', async () => { // checking page
   const R = window.RECORDS, p = document.createElement('pre'); document.body.replaceChildren(p); document.body.style.cssText = 'display:block;overflow:auto;padding:12px;font:13px monospace'; const seen = new Set(), L = R.filter(r => !seen.has(id(r)) && seen.add(id(r))), miss = [], odd = [], rare = []; let i = 0, ok = 0;

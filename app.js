@@ -12,17 +12,62 @@ for (const p of PLACES) { // every spot is a row of slots; a slot without a reco
   rs.forEach((r, i) => { r.oid = r.a + '|' + r.t + '|' + p.id; last = Math.min(n - (rs.length - i), Math.max(last + 1, Math.round(r.f * (n - 1)))); row[last].r = r; });
   p.kind = p.flat ? 'flat' : /^(pile|leaning)/.test(p.id) ? 'pile' : 'row'; p.t = p.w ? p.w / n : .004; base[p.id] = p.row = row;
 }
-// moves made by the user: a list of { r: record, to: spot, at: 'first' | 'last' | 'after', x: neighbour }, kept on this device and replayed on load
-const SAVE = 'blue-room-moves-1', byOid = Object.fromEntries(RECS.map(r => [r.oid, r])); let ops = [], kept = true;
-try { const v = JSON.parse(localStorage.getItem(SAVE)); if (Array.isArray(v)) ops = v.filter(o => o && byOid[o.r] && place[o.to]); } catch (e) {}
-const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify(ops)); kept = true; } catch (e) { kept = false; } };
+// Changes made in the app are kept as a list of small steps, replayed on top of records.js. Each has an id that sorts by time, so every phone ends up the same.
+// { i: id, d: device, r: record, to, at: 'first' | 'last' | 'after', x: neighbour } = move.  k: 'add' (plus v: details), 'edit' (v), 'del', or 'undo' (r = the step taken back).  s: 1 = already shared
+const SAVE = 'blue-room-moves-1', store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
+let ops = [], kept = true, last = 0; const rand = n => Array.from({ length: n }, () => Math.floor(Math.random() * 36).toString(36)).join(''), dev = store.get('blue-room-device') || rand(6); store.set('blue-room-device', dev);
+const stamp = () => { last = Math.max(Date.now(), last + 1); return last.toString(36).padStart(9, '0') + '-' + rand(5); }, IDS = /^[0-9a-z]{9}-[0-9a-z]{5}$/;
+const text = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n).trim(), PICS = /^(d[0-9a-f]{32}|https:\/\/is\d-ssl\.mzstatic\.com\/[\w./%-]+)$/;
+const tidy = v => { v = v || {}; const g = [].concat(v.g || []).filter(x => (window.GENRES || {})[x]), b = [].concat(v.b || []).filter(x => g.some(y => window.GENRES[y].includes(x))), o = { a: text(v.a, 160) || 'Unknown artist', t: text(v.t, 200) || 'Untitled', g, b }; if (PICS.test(v.p || '')) o.p = v.p; return o; };
+const sound = o => { if (!o || !IDS.test(o.i) || typeof o.r !== 'string' || !(o.k === undefined || /^(add|edit|del|undo)$/.test(o.k)) || ((!o.k || o.k === 'add') && !place[o.to])) return null; const q = { i: o.i, d: text(o.d, 12), r: o.r.slice(0, 420) }; if (o.k) q.k = o.k; if (!o.k || o.k === 'add') { q.to = o.to; q.at = /^(first|after)$/.test(o.at) ? o.at : 'last'; if (o.x) q.x = text(o.x, 420); } if (/add|edit/.test(o.k)) q.v = tidy(o.v); if (o.s) q.s = 1; return q; };
+const order = () => { ops.sort((a, b) => a.i < b.i ? -1 : 1); if (ops.length) last = Math.max(last, parseInt(ops[ops.length - 1].i, 36) || 0); };
+try { const v = JSON.parse(store.get(SAVE)); if (Array.isArray(v)) { v.forEach((o, n) => { if (o && !o.i) { o.i = (1e12 + n).toString(36).padStart(9, '0') + '-' + rand(5); o.d = dev; } }); ops = v.map(sound).filter(Boolean); order(); } } catch (e) {}
+const keep = () => { kept = store.set(SAVE, JSON.stringify(ops)); };
+const born = RECS.slice(), made = {}, SPINE = ['#f2ede2', '#2a2a2d', '#b8323a', '#35608f', '#d8c8a4', '#a7adb0', '#5d4c42', '#e9e2d3'];
+born.forEach(r => { r.g = r.g || []; r.b = r.b || []; r.was = { a: r.a, t: r.t, g: r.g, b: r.b, u: r.u, p: undefined }; });
+const index = r => { const k = [r.a, r.t, r.g, r.b].join('|'); if (r.seen === k) return; r.seen = k; r.key = norm(r.a + ' ' + r.t); r.tags = new Set(norm([...r.g, ...r.b].join(' ')).split(' ')); r.sort = norm(r.a).replace(/^the /, '') + ' ' + norm(r.t); r.bits = [...new Set([...r.key.split(' '), ...r.tags])]; };
 function replay() {
-  for (const p of PLACES) { p.row = base[p.id].slice(); p.row.forEach(e => { if (e.r) e.r.s = p.id; }); }
-  for (const o of ops) { const r = byOid[o.r], from = place[r.s].row, i = from.findIndex(e => e.r === r), [e] = from.splice(i, 1), to = place[o.to].row, x = o.at === 'after' ? to.findIndex(q => q.r && q.r.oid === o.x) : -1; to.splice(o.at === 'first' ? 0 : x >= 0 ? x + 1 : to.length, 0, e); r.s = o.to; }
-  PLACES.forEach(layout);
+  const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), live = new Map();
+  for (const p of PLACES) { p.row = base[p.id].slice(); p.row.forEach(e => { if (e.r) { Object.assign(e.r, e.r.was); e.r.s = p.id; live.set(e.r.oid, e.r); } }); }
+  const put = (o, e) => { const to = place[o.to].row, x = o.at === 'after' ? to.findIndex(q => q.r && q.r.oid === o.x) : -1; to.splice(o.at === 'first' ? 0 : x >= 0 ? x + 1 : to.length, 0, e); e.r.s = o.to; };
+  const take = r => { const row = place[r.s].row; return row.splice(row.findIndex(e => e.r === r), 1)[0]; };
+  for (const o of ops) {
+    if (o.k === 'undo' || off.has(o.i)) continue; let r = live.get(o.r);
+    if (o.k === 'add') { if (r || born.some(q => q.oid === o.r)) continue; r = made[o.r] = made[o.r] || { oid: o.r }; Object.assign(r, { u: 0, p: undefined }, o.v); r.c = r.c || SPINE[[...o.r].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SPINE.length]; r.e = r.e || { r, c: r.c }; put(o, r.e); live.set(o.r, r); continue; }
+    if (!r) continue; if (o.k === 'edit') Object.assign(r, { u: 0, p: undefined }, o.v); else if (o.k === 'del') { take(r); live.delete(o.r); } else put(o, take(r));
+  }
+  PLACES.forEach(layout); RECS.length = 0; for (const r of live.values()) { index(r); RECS.push(r); }
 }
 replay();
-RECS.forEach((r, i) => { r.id = i; r.key = norm(r.a + ' ' + r.t); r.g = r.g || []; r.b = r.b || []; r.tags = new Set(norm([...r.g, ...r.b].join(' ')).split(' ')); r.sort = norm(r.a).replace(/^the /, '') + ' ' + norm(r.t); });
+function commit(o) { ops.push(Object.assign({ i: stamp(), d: dev }, o)); keep(); replay(); share(); }
+const latest = () => { const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), o = ops.filter(o => o.k !== 'undo' && !off.has(o.i)).pop(); return o && o.d === dev ? o : null; }; // the step that Undo would take back: only this phone's own
+function takeBack(o) { if (HUB) commit({ k: 'undo', r: o.i }); else { ops = ops.filter(q => q !== o); keep(); replay(); } }
+
+// ---------- sharing between phones: the same list of steps in a Firebase Realtime Database (address in config.js). Every phone connects by itself
+const HUB = (window.SYNC || '').replace(/\/+$/, ''); let tap = null, busy = false, late = false, again = 0, slept = 0;
+const room = q => HUB + '/catalog/ops.json' + (q || '');
+const offline = v => { $('sync').hidden = !v; };
+function hear(path, data) { // steps arriving from the database
+  const all = path === '/', got = all ? data || {} : { [path.slice(1)]: data }, mine = new Map(ops.map(o => [o.i, o])); let fresh = 0;
+  if (all) ops.forEach(o => { if (!got[o.i]) delete o.s; }); // never lose a step the database doesn't have
+  for (const i in got) { if (mine.has(i)) { mine.get(i).s = 1; continue; } let o = null; try { o = sound(JSON.parse(got[i])); } catch (e) {} if (o && o.i === i) { o.s = 1; ops.push(o); fresh++; } }
+  order(); keep(); if (fresh) { late = true; catchUp(true); } offline(false); share();
+}
+function listen() {
+  if (!HUB) return; if (tap) tap.close(); clearTimeout(again); const t = tap = new EventSource(room());
+  for (const k of ['put', 'patch']) t.addEventListener(k, e => { if (t !== tap) return; const m = JSON.parse(e.data); if (k === 'put') hear(m.path, m.data); else for (const i in m.data) hear('/' + i, m.data[i]); });
+  const lost = () => { if (t !== tap) return; offline(true); clearTimeout(again); again = setTimeout(listen, 10000); }; t.onerror = lost; t.addEventListener('cancel', lost);
+}
+async function share() { // send steps the database doesn't have yet
+  if (!HUB || busy) return; const L = ops.filter(o => !o.s).slice(0, 80); if (!L.length) return; busy = true; let ok = false;
+  try { const r = await fetch(room('?print=silent'), { method: 'PATCH', body: JSON.stringify(Object.fromEntries(L.map(({ s, ...o }) => [o.i, JSON.stringify(o)]))) }); ok = r.ok; } catch (e) {} if (!ok) offline(true);
+  busy = false; if (ok) { L.forEach(o => o.s = 1); keep(); share(); } else setTimeout(share, 15000);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) slept = Date.now(); else if (HUB && (Date.now() - slept > 20000 || !tap || tap.readyState !== 1)) listen(); }); addEventListener('online', listen);
+function catchUp(show) { // show changes from other phones, but never in the middle of a move
+  if (!late || mv) return; late = false; const r = sel && sel.rec, was = r && [r.s, r.slot, r.seen].join(); replay(); PLACES.forEach(p => fill(p)); if (!show) return;
+  if (r && !RECS.includes(r)) home(); else if (r && was !== [r.s, r.slot, r.seen].join()) choose({ rec: r }); else { const y = $('list').scrollTop; draw(); $('list').scrollTop = y; }
+}
 
 // on a phone the card sits between the room and the search box, so it never covers the row or an opening door
 const slim = matchMedia('(max-width:860px)'), seat = () => (slim.matches ? document.querySelector('aside') : document.querySelector('main')).insertAdjacentElement(slim.matches ? 'afterbegin' : 'beforeend', $('card')); seat(); slim.addEventListener('change', seat);
@@ -163,10 +208,22 @@ const words = f => f < .06 ? 'at the far left end' : f < .28 ? 'toward the left 
 const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 function item(title, sub, right, col, fn, cur, rec) { const li = el('li'), b = el('button'), i = el('i'), d = el('div'); i.style.background = col; d.append(el('b', title), el('span', sub)); b.append(i, d, el('em', right || '')); b.onclick = fn; li.append(b); if (cur) li.setAttribute('aria-current', 'true'); if (rec) { li.className = 'rec'; window.COVER && COVER(i, rec); } return li; }
 const bySort = (a, b) => a.sort < b.sort ? -1 : 1, many = n => n + (n === 1 ? ' record' : ' records');
-function matches() { // title and artist hits first, then records that match through a genre word such as "bossa" or "fusion"
+let loose = false; // true when the list shows close spellings
+function gap(a, b, max) { // how many typing slips turn a into b, or into the start of b
+  if (Math.abs(a.length - b.length) > max && b.length < a.length) return 9; let p2 = null, p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; let lo = i; for (let k = 1; k <= b.length; k++) { let v = Math.min(p[k] + 1, c[k - 1] + 1, p[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1)); if (p2 && k > 1 && a[i - 1] === b[k - 2] && a[i - 2] === b[k - 1]) v = Math.min(v, p2[k - 2] + 1); c[k] = v; lo = Math.min(lo, v); } if (lo > max) return 9; p2 = p; p = c; }
+  return Math.min(p[b.length], a.length > 3 ? Math.min(...p.slice(Math.max(1, a.length - 1))) + .4 : 9);
+}
+function guess(q, pool) { // nearest spellings, best first
+  const W = q.filter(w => !/^(the|a|an|and|of|by|in|on|to|with|record|album|vinyl)$/.test(w)), memo = {}; if (!W.length) return [];
+  const cost = (w, r) => { if (r.key.includes(w)) return 0; const max = w.length < 3 ? 0 : w.length < 6 ? 1 : w.length < 10 ? 2 : 3; let lo = 9; for (const b of r.bits) { const k = w + ' ' + b, d = memo[k] === undefined ? memo[k] = gap(w, b, max) : memo[k]; if (d <= max + .4 && d < lo) lo = d; } return lo; };
+  const L = []; for (const r of pool) { let sum = 0, miss = 0; for (const w of W) { const c = cost(w, r); if (c === 9) miss++; else sum += c; } if (!miss || (W.length > 2 && miss === 1)) L.push([sum + miss * 3, r]); }
+  L.sort((x, y) => x[0] - y[0] || bySort(x[1], y[1])); return L.filter(x => x[0] <= L[0][0] + .5).slice(0, 80).map(x => x[1]);
+}
+function matches() { // title and artist hits first, then records that match through a genre word such as "bossa" or "fusion", then close spellings
   const q = norm($('q').value).split(' ').filter(Boolean), pool = tab === 'genre' ? RECS.filter(r => inGenre(r, genre, sub)) : RECS;
-  const name = r => q.every(w => r.key.includes(w)), wide = r => q.every(w => r.key.includes(w) || r.tags.has(w));
-  return [...pool.filter(name).sort(bySort), ...pool.filter(r => !name(r) && wide(r)).sort(bySort)];
+  const name = r => q.every(w => r.key.includes(w)), wide = r => q.every(w => r.key.includes(w) || r.tags.has(w)), starts = r => q.every(w => (' ' + r.key).includes(' ' + w)), hit = pool.filter(name).sort(bySort), L = [...hit.filter(starts), ...hit.filter(r => !starts(r)), ...pool.filter(r => !name(r) && wide(r)).sort(bySort)];
+  loose = false; if (L.length || !q.length) return L; const M = guess(q, pool); loose = M.length > 0; return M;
 }
 function chip(text, on, fn) { const b = el('button', text); b.setAttribute('aria-pressed', on); b.onclick = fn; return b; }
 function pickGenre(g, b) { tab = 'genre'; genre = g; sub = b || null; $('q').value = ''; draw(); $('list').scrollTop = 0; }
@@ -189,13 +246,13 @@ function draw() {
   } else {
     const m = matches(), inG = tab === 'genre' && genre; if (inG) out.push(genreBar());
     m.forEach(r => out.push(item(r.t, r.a, '', r.c, () => choose({ rec: r }), cur === r, r)));
-    $('count').textContent = inG ? (sub || genre) + ': ' + many(m.length) + (q ? ' found' : '') : q ? many(m.length) + ' found' : 'Sorted by artist';
-    if (!m.length) out.push(Object.assign(el('li', 'No match for “' + q + '”' + (inG ? ' in ' + (sub || genre) : '') + '. Try one word from the title or just the last name. It may also be on a spine the videos didn’t show clearly.'), { className: 'none' }));
+    $('count').textContent = inG ? (sub || genre) + ': ' + many(m.length) + (q ? ' found' : '') : q ? many(m.length) + ' found' : 'Sorted by artist'; if (loose) $('count').textContent = 'No exact match. Closest ' + (m.length === 1 ? 'spelling' : 'spellings');
+    if (!m.length) out.push(Object.assign(el('li', 'No match for “' + q + '”' + (inG ? ' in ' + (sub || genre) : '') + '. Try one word from the title or just the last name. It may also be on a spine the videos didn’t show clearly.'), { className: 'none' }), item('Add it to the catalog', 'New record, or one that was missed', '', '#ff5a1f', () => form(null, q)));
   }
   $('list').replaceChildren(...out);
 }
 function choose(s) {
-  dropMove();
+  dropMove(); catchUp(); if (s.rec && !RECS.includes(s.rec)) return home();
   const was = $('list').scrollTop; sel = s; draw(); $('list').scrollTop = was; const p = s.spot || place[s.rec.s], r = s.rec;
   $('card').hidden = false; $('c-t').textContent = r ? r.t : p.name; $('c-a').textContent = r ? r.a : p.hint;
   $('c-g').replaceChildren(...(r ? [...r.g.map(g => chip(g, false, () => pickGenre(g))), ...r.b.map(b => chip(b, false, () => pickGenre(r.g.find(g => (GENRES[g] || []).includes(b)), b)))] : [])); $('c-g').hidden = !r;
@@ -203,7 +260,7 @@ function choose(s) {
   if (r) { w.append(el('b', p.name), document.createTextNode(p.flat ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the top. ' : ', on top. ') + p.hint + '.' : pile ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the front. ' : ', front cover. ') + p.hint + '.' : ', ' + words(r.f) + '.')); } else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
   let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (r && !pile) { const i = p.recs.indexOf(r), ok = x => !/visible/.test(x.t), a = p.recs.slice(0, i).reverse().find(ok), b = p.recs.slice(i + 1).find(ok); const near = [a && a.t, b && b.t].filter(Boolean); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
   $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
-  buttons(...(r ? [['Move location', () => pick(r), 1], ...(ops.length && ops[ops.length - 1].r === r.oid ? [['Undo move', () => undo(r)]] : [])] : []));
+  const u = r && latest(); buttons(...(r ? [['Move location', () => pick(r), 1], ['Edit details', () => form(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
   if (ren) focus();
 }
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
@@ -220,12 +277,13 @@ function overlay(L) { // glowing buttons over the room: [name, button label, poi
   $('spots').hidden = false; $('spots').replaceChildren(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), ...L.map(([name, text, at, fn]) => { const b = el('button', text); b.p = at; b.title = name; b.setAttribute('aria-label', 'Move to ' + name); b.onclick = fn; return b; })); $('spots').classList.toggle('named', !!L[0][1]); dirty = true;
 }
 function still(on) { document.querySelector('.tools').hidden = on; if (on && ren) { pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); } }
+const leave = r => { if (r.draft) { home(); form(r); } else choose({ rec: r }); };
 function pick(r) { // first the area
-  dropMove(); mv = { r, step: 'area' }; ask('Move “' + r.t + '”', 'Now in: ' + place[r.s].name, ['Which area is it going to?'], ['Cancel', () => choose({ rec: r })]);
+  dropMove(); mv = { r, step: 'area' }; ask((r.draft ? 'Add “' : 'Move “') + r.t + '”', r.draft ? r.a : 'Now in: ' + place[r.s].name, ['Which area is it going to?'], [r.draft ? 'Back to details' : 'Cancel', () => leave(r)]);
   draw(); $('list').scrollTop = 0; still(true); if (!ren) return; ghost([]); go(...homeView()); overlay(AREAS.map(a => [a.name, a.name, V(...a.at), () => open(r, a)]));
 }
 function open(r, a) { // then the spot inside it
-  dropMove(); mv = { r, step: 'pick', area: a }; ask('Move “' + r.t + '”', a.name, ['Tap a glowing pip, or choose a spot from the list.'], ['Back to areas', () => pick(r)], ['Cancel', () => choose({ rec: r })]);
+  dropMove(); mv = { r, step: 'pick', area: a }; ask((r.draft ? 'Add “' : 'Move “') + r.t + '”', a.name, ['Tap a glowing pip, or choose a spot from the list.'], ['Back to areas', () => pick(r)], ['Cancel', () => leave(r)]);
   draw(); $('list').scrollTop = 0; still(true); if (!ren) return; ghost(a.ghost); go(...areaView(a)); overlay(PLACES.filter(p => a.of.includes(p.id) && p.id !== r.s).map(p => [p.name, '', p, () => send(p)]));
 }
 const midTip = p => tipOf(p, slotMatrix(p, Math.max(0, Math.floor((p.n - 1) / 2))));
@@ -259,9 +317,13 @@ function pose(p, k, out) { // a record standing or lying in slot k, or held just
 const play = (ms, fn) => new Promise(ok => { act = { s: performance.now(), ms: calm ? 0 : ms, fn, ok }; });
 function glide(A, B, arc) { const part = M => { const o = [V(0, 0, 0), new T.Quaternion(), V(1, 1, 1)]; M.decompose(...o); return o; }, a = part(A), b = part(B); return k => { const v = a[0].clone().lerp(b[0], k); v.y += Math.sin(k * Math.PI) * (arc || 0); mover.matrix.compose(v, a[1].clone().slerp(b[1], k), a[2].clone().lerp(b[2], k)); mover.matrixWorldNeedsUpdate = true; }; }
 async function send(p) {
-  const r = mv.r, from = place[r.s], plan = advise(r, p), me = mv = { r, to: p, step: 'place' }; $('spots').hidden = true; document.querySelector('.tools').hidden = false; draw();
-  ask('Move “' + r.t + '”', 'To: ' + p.name, [plan.why], [plan.go, () => settle(me, plan.at, plan.x), 1], ...plan.more.map(([t, at]) => [t, () => settle(me, at)]), ['Pick another spot', () => open(r, areaOf(p))], ['Cancel', () => choose({ rec: r })]);
+  const r = mv.r, from = r.draft ? null : place[r.s], plan = advise(r, p), me = mv = { r, to: p, step: 'place' }; $('spots').hidden = true; document.querySelector('.tools').hidden = false; draw();
+  ask((r.draft ? 'Add “' : 'Move “') + r.t + '”', 'To: ' + p.name, [plan.why], [plan.go, () => settle(me, plan.at, plan.x), 1], ...plan.more.map(([t, at]) => [t, () => settle(me, at)]), ['Pick another spot', () => open(r, areaOf(p))], ['Cancel', () => leave(r)]);
   if (!ren) { me.ready = true; return; }
+  if (r.draft) { // a new record comes down from above
+    const k = slotFor(p, plan.at, plan.x), C = pose(p, Math.min(k, Math.max(0, p.n - (p.flat ? 0 : 1))), 1), S = new T.Matrix4().makeTranslation(0, .55, 0).multiply(C); mover.material.color.set(r.c).convertSRGBToLinear();
+    me.eye = [p, Math.min(k, Math.max(0, p.n - 1)), false]; frame(...me.eye); glide(S, C)(0); mover.visible = true; await play(1300, glide(S, C)); if (mv !== me) return; me.at = C; me.ready = true; if (me.want) settle(me, ...me.want); return;
+  }
   me.eye = [from, r.slot, true]; frame(...me.eye); await play(1300, () => {}); if (mv !== me) return;
   mover.material.color.set(r.c).convertSRGBToLinear(); const A = pose(from, r.slot), B = pose(from, r.slot, 1), k = slotFor(p, plan.at, plan.x), C = pose(p, Math.min(k, Math.max(0, p.n - (p.flat ? 0 : 1))), 1);
   hero.visible = pip.visible = false; pip.light.intensity = 0; glide(A, B)(0); mover.visible = true; fill(from, r); await play(700, glide(A, B)); if (mv !== me) return;
@@ -270,12 +332,12 @@ async function send(p) {
 }
 async function settle(me, at, x) { // put it in the chosen place
   if (mv !== me || me.step === 'in') return; for (const b of $('c-b').children) b.disabled = true; if (!me.ready) { me.want = [at, x]; return; }
-  me.step = 'in'; const { r, to: p } = me, from = place[r.s]; ops.push({ r: r.oid, to: p.id, at, ...(x ? { x: x.oid } : {}) }); keep(); replay();
-  if (ren) { fill(from); fill(p, r); me.eye = [p, r.slot, false]; frame(...me.eye); const D = pose(p, r.slot, 1), E = pose(p, r.slot); await play(550, glide(me.at, D)); if (mv === me) await play(700, glide(D, E)); if (mv !== me) return; }
-  mv = null; mover && (mover.visible = false); fill(p); choose({ rec: r }); if (!kept) { $('c-o').textContent = 'This browser couldn’t save the move, so it will be forgotten when the page closes.'; $('c-o').hidden = false; }
+  me.step = 'in'; const { r, to: p } = me, from = r.draft ? null : place[r.s], where = { r: r.oid, to: p.id, at, ...(x ? { x: x.oid } : {}) }; if (r.draft) { delete r.draft; made[r.oid] = r; commit({ k: 'add', ...where, v: tidy(r) }); } else commit(where);
+  if (ren) { if (from) fill(from); fill(p, r); me.eye = [p, r.slot, false]; frame(...me.eye); const D = pose(p, r.slot, 1), E = pose(p, r.slot); await play(550, glide(me.at, D)); if (mv === me) await play(700, glide(D, E)); if (mv !== me) return; }
+  mv = null; mover && (mover.visible = false); fill(p); catchUp(); choose({ rec: r }); if (!kept) { $('c-o').textContent = 'This browser couldn’t save the move, so it will be forgotten when the page closes.'; $('c-o').hidden = false; }
 }
-async function undo(r) { // take back the last move: the record slides out again and travels home
-  dropMove(); const from = place[r.s], A = ren && pose(from, r.slot), B = ren && pose(from, r.slot, 1); ops.pop(); keep(); replay(); const p = place[r.s]; if (!ren) { choose({ rec: r }); return; }
+async function undo(r, step) { // take back the last move: the record slides out again and travels home
+  dropMove(); if (step.k) { takeBack(step); choose({ rec: r }); return; } const from = place[r.s], A = ren && pose(from, r.slot), B = ren && pose(from, r.slot, 1); takeBack(step); const p = place[r.s]; if (!ren) { choose({ rec: r }); return; }
   const me = mv = { r, to: p, step: 'back' }; draw(); ask('Moving “' + r.t + '” back', 'To: ' + p.name, ['Returning it to where it was.']);
   mover.material.color.set(r.c).convertSRGBToLinear(); hero.visible = pip.visible = false; pip.light.intensity = 0; glide(A, B)(0); mover.visible = true; fill(from); fill(p, r); await play(700, glide(A, B)); if (mv !== me) return;
   const C = pose(p, r.slot, 1); me.eye = [p, r.slot, false]; frame(...me.eye); await play(1300, glide(B, C, .25)); if (mv !== me) return;
@@ -283,7 +345,33 @@ async function undo(r) { // take back the last move: the record slides out again
   mv = null; mover.visible = false; fill(p); choose({ rec: r });
 }
 function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden = true; document.querySelector('.tools').hidden = false; if (ren) { mover.visible = false; PLACES.forEach(p => fill(p)); } }
-function home() { dropMove(); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
+function home() { dropMove(); catchUp(); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
+// ---------- add, edit and remove
+let doc = null; // what the form is showing: { r: record or null, g, b, p }
+const FROM = [[/jazz/i, 'Jazz'], [/hip.?hop|rap/i, 'Hip-Hop'], [/r&b|soul|funk/i, 'Soul, R&B & Funk'], [/christmas|holiday/i, 'Christmas'], [/country|folk|americana|bluegrass/i, 'Country & Folk'], [/classical|opera/i, 'Classical'], [/reggae/i, 'Reggae'], [/soundtrack|musical/i, 'Stage & Screen'], [/electronic|dance/i, 'Electronic'], [/blues/i, 'Blues'], [/latin|brazil/i, 'Latin'], [/hawaii/i, 'Hawaiian & Exotica'], [/vocal|easy/i, 'Vocal & Traditional Pop'], [/rock|alternative|metal|punk|songwriter/i, 'Rock'], [/pop/i, 'Pop'], [/world|african/i, 'World']];
+function tagsFor(a, kind) { const L = RECS.filter(r => crew(r.a) === crew(a)); if (L.length) { const top = k => { const n = {}; L.forEach(r => r[k].forEach(x => n[x] = (n[x] || 0) + 1)); return Object.keys(n).filter(x => n[x] >= L.length / 2 && x !== 'Christmas' && x !== 'Jazz Christmas'); }; const g = top('g'); if (g.length) return { g, b: top('b').filter(b => g.some(x => GENRES[x].includes(b))) }; } const m = FROM.find(([k, g]) => k.test(kind || '') && GENRES[g]); return { g: m ? [m[1]] : [], b: [] }; }
+function form(r, q) { // r = record to edit, or a draft being added
+  if (mv) home(); const old = r && !r.draft; doc = { r: old ? r : null, g: r ? [...r.g] : [], b: r ? [...r.b] : [], p: r ? r.p : undefined, c: r && r.draft ? r : null };
+  $('f-h').textContent = old ? 'Edit record' : 'Add a record'; $('f-find').hidden = !!old; $('f-q').value = q || ''; $('f-hits').replaceChildren(); $('f-t').value = r && !/not visible/i.test(r.t) ? r.t : ''; $('f-a').value = r ? r.a : ''; $('f-del').hidden = !old; $('f-ok').textContent = old ? 'Save' : 'Choose where it goes'; $('f-sure').hidden = true; $('f-main').hidden = false; pills(); clash();
+  if (!$('form').open) $('form').showModal(); $('form').scrollTop = 0; if (q) seek(); else if (!old && !r) $('f-q').focus();
+}
+function pills() { const flip = (L, x) => L.includes(x) ? L.filter(y => y !== x) : [...L, x]; $('f-g').replaceChildren(...Object.keys(GENRES).map(g => chip(g, doc.g.includes(g), () => { doc.g = flip(doc.g, g); doc.b = doc.b.filter(b => doc.g.some(x => GENRES[x].includes(b))); pills(); }))); const S = [...new Set(doc.g.flatMap(g => GENRES[g]))]; $('f-b').replaceChildren(...S.map(b => chip(b, doc.b.includes(b), () => { doc.b = flip(doc.b, b); pills(); }))); $('f-bs').hidden = !S.length; }
+function clash() { const t = norm($('f-t').value), a = crew($('f-a').value), w = t && a ? RECS.find(r => r !== doc.r && norm(r.t) === t && crew(r.a) === a) : null; $('f-dup').hidden = !w; if (w) $('f-dup').textContent = (doc.r ? 'There’s another copy' : 'You already have this one') + ': ' + place[w.s].name + '.' + (doc.r ? '' : ' You can still add a second copy.'); $('f-ok').disabled = !(t || $('f-t').value.trim()) || !$('f-a').value.trim(); }
+let ask1 = 0, hold = 0; $('f-q').oninput = () => { clearTimeout(hold); hold = setTimeout(seek, 450); }; $('f-t').oninput = $('f-a').oninput = () => { doc.p = undefined; clash(); };
+$('f-a').onchange = () => { if (doc && !doc.g.length && $('f-a').value.trim()) { Object.assign(doc, tagsFor($('f-a').value)); pills(); } };
+async function seek() { // look the album up online
+  const q = $('f-q').value.trim(), me = ++ask1, box = $('f-hits'), say = s => box.replaceChildren(Object.assign(el('li', s), { className: 'none' })); if (q.length < 3) { box.replaceChildren(); return; } say('Looking it up…'); let L = []; try { L = await window.ALBUMS(q); } catch (e) {} if (me !== ask1) return;
+  if (!L.length) return say('Nothing found online. Fill in the details below.');
+  box.replaceChildren(...L.map(x => { const li = el('li'), b = el('button'), m = el('i'), d = el('div'); b.type = 'button'; if (x.src) { const im = new Image(); im.alt = ''; im.src = x.src; im.onerror = () => im.remove(); m.append(im); } d.append(el('b', x.t), el('span', x.a)); b.append(m, d); b.onclick = () => { $('f-t').value = x.t; $('f-a').value = x.a; Object.assign(doc, tagsFor(x.a, x.g), { p: x.p }); [...box.children].forEach(k => k.hidden = k !== li); li.className = 'on'; pills(); clash(); }; li.append(b); return li; }));
+}
+$('new').onclick = () => { home(); form(null, matches().length && !loose ? '' : $('q').value.trim()); }; $('f-x').onclick = () => $('form').close(); $('form').addEventListener('click', e => { if (e.target === $('form')) $('form').close(); });
+$('f-form').onsubmit = e => {
+  e.preventDefault(); if ($('f-ok').disabled) return; const v = tidy({ a: $('f-a').value, t: $('f-t').value, g: doc.g, b: doc.b, p: doc.p }); $('form').close();
+  if (doc.r) { const r = doc.r; if (RECS.includes(r) && JSON.stringify(v) !== JSON.stringify(tidy(r))) commit({ k: 'edit', r: r.oid, v }); choose({ rec: r }); return; }
+  const r = Object.assign(doc.c || { oid: v.a + '|' + v.t + '|' + stamp(), draft: 1, c: SPINE[Math.floor(Math.random() * SPINE.length)], u: 0, slot: 0 }, { p: undefined }, v); $('q').value = ''; pick(r);
+};
+$('f-del').onclick = () => { $('f-name').textContent = 'Remove “' + doc.r.t + '” from the catalog?'; $('f-main').hidden = true; $('f-sure').hidden = false; $('f-no').focus(); }; $('f-no').onclick = () => { $('f-main').hidden = false; $('f-sure').hidden = true; };
+$('f-yes').onclick = () => { const r = doc.r, was = place[r.s]; $('form').close(); if (RECS.includes(r)) commit({ k: 'del', r: r.oid }); const step = latest(); home(); fill(was); ask('Removed “' + r.t + '”', r.a, ['It’s no longer in the catalog.'], ['Undo', () => { takeBack(step); fill(was); choose({ rec: r }); }], ['Done', home, 1]); };
 $('q').oninput = () => { if (mv) home(); draw(); $('list').scrollTop = 0; };
 $('q').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('li:not(.chips) button'); if (b && $('q').value.trim()) b.click(); } };
 $('clear').onclick = () => { $('q').value = ''; draw(); $('q').focus(); }; $('shut').onclick = $('home').onclick = home;
@@ -293,4 +381,5 @@ $('holi').onclick = () => { showHoli = !showHoli; $('holi').setAttribute('aria-c
 addEventListener('claude:export', e => e.detail.setRows('#list', RECS.map(r => ({ Artist: r.a, Album: r.t, Genre: r.g.join(', '), Subgenre: r.b.join(', '), Location: place[r.s].name, Position: words(r.f), Note: r.u ? 'best guess' : '' }))));
 if (!RECS.length) tab = 'place'; draw();
 try { build(); night = 1; lights(true); ren.shadowMap.needsUpdate = true; } catch (e) { console.error(e); $('wait').hidden = false; $('wait').textContent = 'The 3D room couldn’t start in this browser. Search still tells you where each record is.'; ren = null; }
+listen();
 }

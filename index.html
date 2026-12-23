@@ -80,7 +80,7 @@ main{position:relative;min-height:0;background:#f8f5ec;transition:background .6s
 <header><h1>The Blue Room Catalog</h1>
 <div class="find"><input id="q" type="search" placeholder="Album, artist or genre" aria-label="Search album, artist or genre" autocomplete="off" spellcheck="false"><button id="clear" aria-label="Clear search" hidden>×</button></div>
 <div class="tabs"><button id="t-album">By artist</button><button id="t-place">By spot</button><button id="t-genre">By genre</button></div>
-<p id="count" role="status"></p></header>
+<div class="meta"><p id="count" role="status"></p><span id="sync" role="status" title="Changes are saved here and will be sent when the connection is back" hidden>Offline</span><button id="new">+ Add record</button></div></header>
 <ul id="list"></ul>
 </aside>
 <main>
@@ -104,6 +104,24 @@ main{position:relative;min-height:0;background:#f8f5ec;transition:background .6s
 #add button{width:100%;min-height:48px;border:0;border-radius:10px;font-weight:600;background:none;color:var(--ink)}
 #add #add-done{background:var(--ink);color:var(--panel)}
 </style>
+<style>
+.meta{display:flex;align-items:center;gap:8px;margin-top:10px}.meta #count{margin:0;flex:1}
+.meta button{flex:none;min-height:40px;padding:0 13px;border:0;border-radius:20px;background:var(--soft);font-weight:500;font-size:15px}#new{color:var(--link)}
+#sync{color:var(--dim);font-size:15px}#sync::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#e39b1f;margin-right:6px}
+dialog{border:0;border-radius:16px;padding:0;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow-y:auto;background:var(--panel);color:var(--ink);box-shadow:0 12px 44px #0008}dialog::backdrop{background:#12151a99}
+dialog .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}dialog h2{margin:0;font-size:23px;line-height:1.15}dialog .in{padding:18px 18px 20px}dialog .top button{width:44px;height:44px;border:0;border-radius:8px;background:var(--soft);font-size:22px;line-height:1;flex:none}
+dialog label,dialog .lab{display:block;font-weight:500;margin:14px 0 5px}dialog input{width:100%;height:48px;border:2px solid var(--ink);border-radius:8px;background:transparent;padding:0 12px;font-size:17px}
+#f-hits{list-style:none;margin:6px 0 0;padding:0}#f-hits button{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:7px 4px}#f-hits i{width:48px;height:48px;border-radius:3px;overflow:hidden;background:var(--soft)}#f-hits img{display:block;width:100%;height:100%;object-fit:cover}#f-hits b{display:block;font-weight:600;line-height:1.25}#f-hits span{display:block;color:var(--dim);font-size:15px;line-height:1.3}#f-hits .on button{background:var(--soft);border-radius:8px;border-color:transparent}#f-hits .none{padding:10px 4px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}.pills button{min-height:38px;padding:0 12px;border:0;border-radius:19px;background:var(--soft);font-size:15px}.pills [aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#f-dup{margin:12px 0 0;padding:9px 12px;border-radius:8px;background:light-dark(#fde6d8,#5a2f18)}.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}#f-main .acts{position:sticky;bottom:0;margin-inline:-18px;margin-bottom:-20px;padding:12px 18px 16px;background:var(--panel);border-top:1px solid var(--line)}.acts button{min-height:48px;padding:0 18px;border:0;border-radius:8px;background:var(--soft);font-weight:600}.acts .main{background:#c23c06;color:#fff;flex:1}.acts .main:disabled{opacity:.45;cursor:default}.acts .red{color:light-dark(#b0230f,#ff9a86)}
+@media(max-width:860px){.meta{margin-top:8px}aside #card:not([hidden])~header .meta{display:none}}
+</style>
+<dialog id="form" aria-labelledby="f-h"><div class="in"><div class="top"><h2 id="f-h"></h2><button id="f-x" type="button" aria-label="Close">×</button></div>
+<form id="f-form" autocomplete="off"><div id="f-main"><div id="f-find"><label for="f-q" style="margin-top:0">Look it up</label><input id="f-q" type="search" placeholder="Album and artist" enterkeyhint="search" spellcheck="false"><ul id="f-hits" aria-live="polite"></ul></div>
+<label for="f-t">Album</label><input id="f-t" maxlength="200"><label for="f-a">Artist</label><input id="f-a" maxlength="160"><p id="f-dup" hidden></p>
+<div class="lab">Genre</div><div class="pills" id="f-g"></div><div id="f-bs"><div class="lab">Subgenre</div><div class="pills" id="f-b"></div></div>
+<div class="acts"><button type="button" class="red" id="f-del">Remove record</button><button class="main" id="f-ok"></button></div></div>
+<div id="f-sure" hidden><p id="f-name" style="margin:0;font-size:18px"></p><div class="acts"><button type="button" id="f-no">Keep it</button><button type="button" class="main" id="f-yes">Remove</button></div></div></form></div></dialog>
 <div id="add" role="dialog" aria-modal="true" aria-labelledby="add-h" hidden><section tabindex="-1" style="outline:0">
 <header><img src="icon-180.png?v=2" width="64" height="64" alt=""><div><h2 id="add-h">Put The Blue Room on your Home Screen</h2><p>Then it opens with one tap, like an app.</p></div></header>
 <ol id="add-steps"></ol>
@@ -111,5 +129,5 @@ main{position:relative;min-height:0;background:#f8f5ec;transition:background .6s
 </section></div>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
-<script src="places.js"></script><script src="records.js"></script><script src="art.js"></script><script src="room.js"></script><script src="covers.js"></script><script src="app.js"></script><script src="install.js"></script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+<script src="config.js"></script><script src="places.js"></script><script src="records.js"></script><script src="art.js"></script><script src="room.js"></script><script src="covers.js"></script><script src="app.js"></script><script src="install.js"></script><script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body></html>
