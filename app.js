@@ -13,18 +13,18 @@ for (const p of PLACES) { // every spot is a row of slots; a slot without a reco
   p.kind = p.flat ? 'flat' : /^(pile|leaning)/.test(p.id) ? 'pile' : 'row'; p.t = p.w ? p.w / n : .004; base[p.id] = p.row = row;
 }
 // Changes made in the app are kept as a list of small steps, replayed on top of records.js. Each has an id that sorts by time, so every phone ends up the same.
-// { i: id, d: device, r: record, to, at: 'first' | 'last' | 'after', x: neighbour } = move.  k: 'add' (plus v: details), 'edit' (v), 'del', 'play' (now on the stand and turntable), 'shelf' (put back), or 'undo' (r = the step taken back).  s: 1 = already shared
+// { i: id, d: device, r: record, to, at: 'first' | 'last' | 'after', x: neighbour } = move.  k: 'add' (plus v: details), 'edit' (v), 'del', 'play' (now on the stand and turntable), 'shelf' (put back), 'note' (n: the album's notes), or 'undo' (r = the step taken back).  s: 1 = already shared
 const SAVE = 'blue-room-moves-1', store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
 let ops = [], kept = true, last = 0; const rand = n => Array.from({ length: n }, () => Math.floor(Math.random() * 36).toString(36)).join(''), dev = store.get('blue-room-device') || rand(6); store.set('blue-room-device', dev);
 const stamp = () => { last = Math.max(Date.now(), last + 1); return last.toString(36).padStart(9, '0') + '-' + rand(5); }, IDS = /^[0-9a-z]{9}-[0-9a-z]{5}$/;
 const text = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n).trim(), PICS = /^(d[0-9a-f]{32}|https:\/\/is\d-ssl\.mzstatic\.com\/[\w./%-]+)$/;
 const tidy = v => { v = v || {}; const g = [].concat(v.g || []).filter(x => (window.GENRES || {})[x]), b = [].concat(v.b || []).filter(x => g.some(y => window.GENRES[y].includes(x))), o = { a: text(v.a, 160) || 'Unknown artist', t: text(v.t, 200) || 'Untitled', g, b }; if (PICS.test(v.p || '')) o.p = v.p; return o; };
-const sound = o => { if (!o || !IDS.test(o.i) || typeof o.r !== 'string' || !(o.k === undefined || /^(add|edit|del|undo|play|shelf)$/.test(o.k)) || ((!o.k || o.k === 'add') && !place[o.to])) return null; const q = { i: o.i, d: text(o.d, 12), r: o.r.slice(0, 420) }; if (o.k) q.k = o.k; if (!o.k || o.k === 'add') { q.to = o.to; q.at = /^(first|after)$/.test(o.at) ? o.at : 'last'; if (o.x) q.x = text(o.x, 420); } if (/add|edit/.test(o.k)) q.v = tidy(o.v); if (o.s) q.s = 1; return q; };
+const sound = o => { if (!o || !IDS.test(o.i) || typeof o.r !== 'string' || !(o.k === undefined || /^(add|edit|del|undo|play|shelf|note)$/.test(o.k)) || ((!o.k || o.k === 'add') && !place[o.to])) return null; const q = { i: o.i, d: text(o.d, 12), r: o.r.slice(0, 420) }; if (o.k) q.k = o.k; if (!o.k || o.k === 'add') { q.to = o.to; q.at = /^(first|after)$/.test(o.at) ? o.at : 'last'; if (o.x) q.x = text(o.x, 420); } if (/add|edit/.test(o.k)) q.v = tidy(o.v); if (o.k === 'note') q.n = String(o.n || '').slice(0, 2400); if (o.s) q.s = 1; return q; };
 const order = () => { ops.sort((a, b) => a.i < b.i ? -1 : 1); if (ops.length) last = Math.max(last, parseInt(ops[ops.length - 1].i, 36) || 0); };
 try { const v = JSON.parse(store.get(SAVE)); if (Array.isArray(v)) { v.forEach((o, n) => { if (o && !o.i) { o.i = (1e12 + n).toString(36).padStart(9, '0') + '-' + rand(5); o.d = dev; } }); ops = v.map(sound).filter(Boolean); order(); } } catch (e) {}
 const keep = () => { kept = store.set(SAVE, JSON.stringify(ops)); };
 const born = RECS.slice(), made = {}, SPINE = ['#f2ede2', '#2a2a2d', '#b8323a', '#35608f', '#d8c8a4', '#a7adb0', '#5d4c42', '#e9e2d3'];
-born.forEach(r => { r.g = r.g || []; r.b = r.b || []; r.was = { a: r.a, t: r.t, g: r.g, b: r.b, u: r.u, p: undefined }; });
+born.forEach(r => { r.g = r.g || []; r.b = r.b || []; r.was = { a: r.a, t: r.t, g: r.g, b: r.b, u: r.u, p: undefined, n: '' }; });
 const index = r => { const k = [r.a, r.t, r.g, r.b].join('|'); if (r.seen === k) return; r.seen = k; r.key = norm(r.a + ' ' + r.t); r.tags = new Set(norm([...r.g, ...r.b].join(' ')).split(' ')); r.sort = norm(r.a).replace(/^the /, '') + ' ' + norm(r.t); r.bits = [...new Set([...r.key.split(' '), ...r.tags])]; };
 let on = null; // the record being played: { r, t: when it started }
 function replay() {
@@ -35,14 +35,14 @@ function replay() {
   const take = r => { const row = place[r.s].row; return row.splice(row.findIndex(e => e.r === r), 1)[0]; };
   for (const o of ops) {
     if (o.k === 'undo' || off.has(o.i)) continue; let r = live.get(o.r);
-    if (o.k === 'add') { if (r || born.some(q => q.oid === o.r)) continue; r = made[o.r] = made[o.r] || { oid: o.r }; Object.assign(r, { u: 0, p: undefined }, o.v); r.c = r.c || SPINE[[...o.r].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SPINE.length]; r.e = r.e || { r, c: r.c }; put(o, r.e); live.set(o.r, r); continue; }
-    if (!r) continue; if (o.k === 'play') { on = { r, t: parseInt(o.i, 36) }; continue; } if (o.k === 'shelf') { if (on && on.r === r) on = null; continue; } if (o.k === 'del' && on && on.r === r) on = null; if (o.k === 'edit') Object.assign(r, { u: 0, p: undefined }, o.v); else if (o.k === 'del') { take(r); live.delete(o.r); } else put(o, take(r));
+    if (o.k === 'add') { if (r || born.some(q => q.oid === o.r)) continue; r = made[o.r] = made[o.r] || { oid: o.r }; Object.assign(r, { u: 0, p: undefined, n: '' }, o.v); r.c = r.c || SPINE[[...o.r].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SPINE.length]; r.e = r.e || { r, c: r.c }; put(o, r.e); live.set(o.r, r); continue; }
+    if (!r) continue; if (o.k === 'note') { r.n = o.n; continue; } if (o.k === 'play') { on = { r, t: parseInt(o.i, 36) }; continue; } if (o.k === 'shelf') { if (on && on.r === r) on = null; continue; } if (o.k === 'del' && on && on.r === r) on = null; if (o.k === 'edit') Object.assign(r, { u: 0, p: undefined }, o.v); else if (o.k === 'del') { take(r); live.delete(o.r); } else put(o, take(r));
   }
   PLACES.forEach(layout); RECS.length = 0; for (const r of live.values()) { index(r); RECS.push(r); }
 }
 replay();
 function commit(o) { ops.push(Object.assign({ i: stamp(), d: dev }, o)); keep(); replay(); share(); }
-const latest = () => { const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), o = ops.filter(o => !/^(undo|play|shelf)$/.test(o.k) && !off.has(o.i)).pop(); return o && o.d === dev ? o : null; }; // the step that Undo would take back: only this phone's own
+const latest = () => { const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), o = ops.filter(o => !/^(undo|play|shelf|note)$/.test(o.k) && !off.has(o.i)).pop(); return o && o.d === dev ? o : null; }; // the step that Undo would take back: only this phone's own
 function takeBack(o) { if (HUB) commit({ k: 'undo', r: o.i }); else { ops = ops.filter(q => q !== o); keep(); replay(); } }
 
 // ---------- sharing between phones: the same list of steps in a Firebase Realtime Database (address in config.js). Every phone connects by itself
@@ -68,7 +68,7 @@ async function share() { // send steps the database doesn't have yet
 document.addEventListener('visibilitychange', () => { if (document.hidden) slept = Date.now(); else if (HUB && (Date.now() - slept > 20000 || !tap || tap.readyState !== 1)) listen(); }); addEventListener('online', listen);
 function catchUp(show) { // show changes from other phones, but never in the middle of a move
   if (!late || mv) return; late = false; const r = sel && sel.rec, key = () => [r.s, r.slot, r.seen, !!on && on.r === r].join(), was = r && key(); replay(); PLACES.forEach(p => fill(p)); stage(); if (!show) return;
-  if (r && !RECS.includes(r)) home(); else if (r && was !== key()) choose({ rec: r }); else { const y = $('list').scrollTop; draw(); $('list').scrollTop = y; }
+  if (r && !RECS.includes(r)) home(); else if (r && was !== key()) choose({ rec: r }); else { const y = $('list').scrollTop; draw(); $('list').scrollTop = y; if (r && !mv) glance(r); } fresher();
 }
 
 // on a phone the card sits between the room and the search box, so it never covers the row or an opening door
@@ -300,13 +300,14 @@ function choose(s) {
   if (live) w.append(el('b', 'Playing now'), document.createTextNode(', on the stand on the left speaker.')); else if (r) w.append(...whereIs(r)); else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
   let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (live) o = 'Goes back to: ' + whereIs(r).map(n => n.textContent).join(''); else if (r && !pile) { const near = besides(r).filter(Boolean).map(q => q.t); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
   $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile && !live; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
-  const u = r && latest(); buttons(...(live ? [['Reshelf', shelve, 1], ['Edit details', () => form(r)]] : r ? [['Play now', () => playNow(r), 1], ['Move location', () => pick(r)], ['Edit details', () => form(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
+  const u = r && latest(); buttons(...(live ? [['Reshelf', shelve, 1], ['Edit details', () => form(r)], ['Notes', () => notes(r)]] : r ? [['Play now', () => playNow(r), 1], ['Move location', () => pick(r)], ['Edit details', () => form(r)], ['Notes', () => notes(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
+  $('c-b').classList.add('fit'); glance(r);
   if (slim.matches) { $('q').blur(); sheet.go(false); sheet.row(); } if (ren) focus();
 }
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
-function buttons(...L) { $('c-b').replaceChildren(...L.map(([t, fn, main]) => { const b = el('button', t); if (main) b.className = 'main'; b.onclick = fn; return b; })); $('c-b').hidden = !L.length; }
+function buttons(...L) { $('c-b').classList.remove('fit'); $('c-b').replaceChildren(...L.map(([t, fn, main]) => { const b = el('button', t); if (main) b.className = 'main'; b.onclick = fn; return b; })); $('c-b').hidden = !L.length; }
 const noSleeve = () => { $('c-p').hidden = true; delete $('c-p').dataset.k; };
-function ask(title, by, text, ...L) { noSleeve(); sheet.go(false); $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
+function ask(title, by, text, ...L) { noSleeve(); sheet.go(false); $('card').hidden = false; $('c-t').textContent = title; $('c-a').textContent = by; $('c-w').replaceChildren(...text); for (const i of ['c-g', 'c-o', 'c-n', 'track']) $(i).hidden = true; document.querySelector('.ends').hidden = true; buttons(...L); }
 // the room's storage in three areas: box = [left, right, bottom, top] seen head on, no box = isometric; at = where the area's pip points
 const AREAS = [
   { id: 'shelving', name: 'Shelving', hint: 'The long pine shelves', of: ['pine-jazz', 'pine-floor-l', 'pine-floor'], at: [-1.35, 1.0, .3], box: [-2.42, -.12, 0, 1.75], ghost: ['chair', 'holiday', 'stump', 'table', 'bed', 'sofa', 'speakerL', 'piles'] },
@@ -449,6 +450,43 @@ function touchStand(e) { // a tap on the sleeve or the turning record brings up 
 }
 function tag() { if ($('shelve').hidden) return; const v = V(0, .33, 0).applyMatrix4(inSleeve()).project(cam), W = $('room').clientWidth, H = $('room').clientHeight, b = $('shelve'); b.style.transform = 'translate(' + Math.min(W - 66, Math.max(66, (v.x + 1) / 2 * W)).toFixed(1) + 'px,' + Math.min(H - 40, Math.max(58, (1 - v.y) / 2 * H - 4)).toFixed(1) + 'px) translate(-50%,-100%)'; }
 $('shelve').onclick = shelve;
+// ---------- notes about an album. Kept as lines of text: a line starting with a bullet is a list item, and only <b>, <i> and <u> are understood
+const pad = $('n-t'), TAGS = ['b', 'i', 'u']; let jot = null; // the open note: { r, was: as saved, shown: as first drawn }
+function showNote(text, box) { // builds the note from plain pieces, so nothing typed or received can act as page code
+  const out = []; let ul = null;
+  for (const line of text ? text.split('\n') : []) { const li = line.startsWith('• '), row = el(li ? 'li' : 'div'), f = {}; for (const bit of (li ? line.slice(2) : line).split(/(<\/?[biu]>)/)) { const m = bit.match(/^<(\/?)([biu])>$/); if (m) { f[m[2]] = !m[1]; continue; } if (!bit) continue; let node = document.createTextNode(bit.replace(/&lt;/g, '<').replace(/&amp;/g, '&')); for (const t of TAGS) if (f[t]) { const w = el(t); w.append(node); node = w; } row.append(node); } if (!row.firstChild) row.append(el('br')); if (li) { if (!ul) out.push(ul = el('ul')); ul.append(row); } else { ul = null; out.push(row); } }
+  box.replaceChildren(...out);
+}
+function readNote(box) {
+  const L = [{ s: '' }]; let cur = L[0], cut = false; const next = () => { L.push(cur = { s: '' }); cut = false; };
+  const walk = (n, f) => {
+    if (n.nodeType === 3) { const t = n.data.replace(/[\u00a0\s]/g, ' '); if (!t || (!t.trim() && /^(UL|OL)$/.test(n.parentNode.nodeName))) return; if (cut) next(); cur.used = 1; const on = TAGS.filter(k => f[k]); cur.s += on.map(k => '<' + k + '>').join('') + t.replace(/&/g, '&amp;').replace(/</g, '&lt;') + on.reverse().map(k => '</' + k + '>').join(''); return; }
+    if (n.nodeType !== 1) return; const k = n.nodeName; if (k === 'BR') { if (cut) next(); cur.used = 1; cut = true; return; }
+    const block = /^(DIV|P|LI|UL|OL|H\d|BLOCKQUOTE)$/.test(k), w = n.style ? n.style.fontWeight : '', st = n.style || {}; if (block && cur.used) next(); if (k === 'LI') cur.li = 1;
+    const g = { b: /^(B|STRONG)$/.test(k) || w === 'bold' || +w >= 600 || (f.b && !(w === 'normal' || (+w && +w < 600))), i: /^(I|EM)$/.test(k) || st.fontStyle === 'italic' || (f.i && st.fontStyle !== 'normal'), u: k === 'U' || /underline/.test(st.textDecoration + ' ' + st.textDecorationLine) || f.u }; n.childNodes.forEach(c => walk(c, g)); if (block && cur.used) cut = true;
+  };
+  box.childNodes.forEach(c => walk(c, {})); const T = L.map(q => (q.li ? '• ' : '') + q.s.replace(/<\/([biu])><\1>/g, '').replace(/ +$/, '')); while (T.length && !T[T.length - 1].replace('•', '').trim()) T.pop(); while (T.length && !T[0].replace('•', '').trim()) T.shift(); return T.join('\n');
+}
+function glance(r) { const b = $('c-n'); b.hidden = !(r && r.n); if (!b.hidden) { showNote(r.n.replace(/\n\n+/g, '\n'), b.firstChild); b.classList.toggle('more', b.firstChild.scrollHeight > b.firstChild.clientHeight + 2); b.onclick = () => notes(r); } }
+const MOST = 2400, weight = (r, n) => JSON.stringify({ i: '000000000-00000', d: dev, k: 'note', r: r.oid, n }).length; // the shared catalog takes steps up to this size
+function notes(r) {
+  jot = { r, was: r.n || '' }; $('n-h').textContent = r.t; $('n-a').textContent = r.a; showNote(jot.was, pad); jot.shown = readNote(pad); room4(); fitNote(); $('note').showModal(); pad.scrollTop = 0; lit2();
+  if (!jot.was) pad.focus(); else $('n-ok').focus({ preventScroll: true });
+}
+function room4() { const left = MOST - weight(jot.r, readNote(pad)); $('n-left').textContent = left < 0 ? 'Too long to save. Shorten it by about ' + -left + ' characters.' : left < 250 ? 'About ' + left + ' characters left' : ''; pad.classList.toggle('empty', !pad.textContent.trim() && !pad.querySelector('li')); return left >= 0; }
+function saveNote() { // only when something changed; if another phone changed it meanwhile, the lines new here are added to that
+  if (!jot) return true; const mine = readNote(pad), { r, was, shown } = jot; if (mine === shown) return true; if (!room4()) return false; let n = mine; const now = r.n || ''; if (now && now !== was && now !== mine) { const had = new Set([...was.split('\n'), ...now.split('\n')]), both = [now, ...mine.split('\n').filter(l => !had.has(l))].join('\n'); if (weight(r, both) <= MOST) n = both; }
+  commit({ k: 'note', r: r.oid, n }); jot.was = n; jot.shown = mine; if (sel && sel.rec === r && !mv) glance(r); return true;
+}
+function fresher() { if (jot && $('note').open && (jot.r.n || '') !== jot.was && readNote(pad) === jot.shown) { jot.was = jot.r.n || ''; showNote(jot.was, pad); jot.shown = readNote(pad); room4(); } } // an untouched open note follows the other phones
+const doneNote = () => { if (saveNote()) { jot = null; pad.blur(); $('note').close(); } else pad.focus(); };
+function fitNote() { const v = window.visualViewport; if (!v) return; $('note').style.setProperty('--vt', Math.max(0, v.offsetTop) + 'px'); $('note').style.setProperty('--vh', v.height + 'px'); } // stay above the keyboard
+if (window.visualViewport) for (const k of ['resize', 'scroll']) visualViewport.addEventListener(k, () => { if (jot) fitNote(); });
+const lit2 = () => { for (const b of $('n-b').children) { let on = false; try { on = $('note').contains(document.activeElement) && document.activeElement === pad && document.queryCommandState(b.dataset.c); } catch (e) {} b.setAttribute('aria-pressed', on); } };
+for (const b of $('n-b').children) { for (const k of ['pointerdown', 'mousedown']) b.addEventListener(k, e => e.preventDefault()); b.onclick = () => { if (document.activeElement !== pad) { pad.focus(); const s = getSelection(); s.selectAllChildren(pad); s.collapseToEnd(); } document.execCommand('styleWithCSS', false, false); document.execCommand(b.dataset.c); lit2(); room4(); }; }
+document.addEventListener('selectionchange', () => { if (jot) lit2(); }); pad.oninput = () => room4(); pad.onfocus = () => { try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {} };
+pad.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || { getData: () => '' }).getData('text/plain')); }); pad.addEventListener('drop', e => e.preventDefault());
+$('n-ok').onclick = doneNote; $('note').addEventListener('cancel', e => { e.preventDefault(); doneNote(); }); $('note').addEventListener('click', e => { if (e.target === $('note')) doneNote(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNote(); }); addEventListener('pagehide', saveNote);
 // ---------- add, edit and remove
 let doc = null; // what the form is showing: { r: record or null, g, b, p }
 const FROM = [[/jazz/i, 'Jazz'], [/hip.?hop|rap/i, 'Hip-Hop'], [/r&b|soul|funk/i, 'Soul, R&B & Funk'], [/christmas|holiday/i, 'Christmas'], [/country|folk|americana|bluegrass/i, 'Country & Folk'], [/classical|opera/i, 'Classical'], [/reggae/i, 'Reggae'], [/soundtrack|musical/i, 'Stage & Screen'], [/electronic|dance/i, 'Electronic'], [/blues/i, 'Blues'], [/latin|brazil/i, 'Latin'], [/hawaii/i, 'Hawaiian & Exotica'], [/vocal|easy/i, 'Vocal & Traditional Pop'], [/rock|alternative|metal|punk|songwriter/i, 'Rock'], [/pop/i, 'Pop'], [/world|african/i, 'World']];
