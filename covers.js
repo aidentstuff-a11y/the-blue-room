@@ -128,6 +128,7 @@ window.SLEEVE = (box, r) => { // the larger cover on a record's card; the box st
   const k = r.oid + '|' + r.seen; if (box.dataset.k === k) return; box.dataset.k = k; box.replaceChildren(); box.style.background = r.c; box.hidden = false; const mine = () => box.dataset.k === k, gone = () => { if (mine()) box.hidden = true; };
   find(r).then(v => { if (!mine()) return; if (!v || v === -2) return gone(); const add = (s, last) => { const m = new Image(); m.alt = last ? 'Cover of ' + r.t : ''; m.onload = () => { if (mine()) { box.append(m); m.offsetWidth; m.className = 'in'; } }; m.onerror = () => { if (last && !box.firstChild) gone(); }; m.src = src(v[0], s); }; add(120); add(300, 1); }, gone);
 };
+window.ART = r => find(r).then(v => v && v !== -2 ? src(v[0], 500) : null).catch(() => null); // address of the cover shown on the stand
 window.ALBUMS = async q => { // album search for the "Add a record" form
   const [d, a] = (await Promise.allSettled([deezer(q), apple(q)])).map(x => x.value || []), out = [], at = {}; if (!d.length && !a.length) return [];
   for (const x of [...d.slice(0, 6), ...a.slice(0, 6), ...d.slice(6), ...a.slice(6)]) { const t = x.t.replace(/ - (Single|EP)$/, ''), k = norm(bare(t) + ' ' + x.a); if (at[k]) { at[k].g = at[k].g || x.g; continue; } out.push(at[k] = { t, a: x.a, g: x.g, p: x.p, src: src(x.p, 120) }); } return out.slice(0, 8);

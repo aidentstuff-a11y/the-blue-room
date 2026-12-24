@@ -114,8 +114,9 @@ window.buildRoom = function (scene, T) {
     const slip = canvas(128, 128, c => { c.fillStyle = '#e5446d'; c.fillRect(0, 0, 128, 128); const cols = ['#f3a5b8', '#d92c5c', '#2a5fb0', '#5cc0ea', '#1f4a9a', '#8fd8f2', '#2f8a5b', '#f0a53a']; for (let i = 0; i < 8; i++) { c.strokeStyle = cols[i]; c.lineWidth = 11; c.beginPath(); c.moveTo(10 + i * 15, 0); c.bezierCurveTo(70 + i * 12, 34, -10 + i * 14, 70, 40 + i * 16, 128); c.stroke(); } });
     g.box(.42, .036, .31, .345, 1.012, .215, '#24345c', { k: 'gloss' }); for (const x of [.18, .51]) for (const z of [.1, .33]) g.cyl(.022, .024, .03, x, .977, z, INK, { n: 9 });
     g.cyl(.142, .142, .016, .32, 1.04, .215, '#b9b9bd', { n: 28, k: 'metal' }); g.tex(new T.CircleGeometry(.14, 28), .32, 1.0495, .215, texMat(slip), { rx: -PI / 2 }); g.cyl(.004, .004, .02, .32, 1.056, .215, '#ddd', { n: 6 });
-    g.cyl(.02, .02, .035, .51, 1.045, .12, INK, { n: 10 }); g.box(.009, .008, .2, .492, 1.066, .21, '#2a2a2c', { ry: -.18 }); g.box(.02, .014, .03, .474, 1.06, .31, INK);
-    g.box(.42, .075, .31, .345, 1.07, .215, '#b9c7d6', { k: 'glass' });
+    g.cyl(.02, .02, .035, .51, 1.045, .12, INK, { n: 10 }); // the arm swings and the lid lifts when a record plays
+    { const d = G('deckArm'); d.box(.009, .008, .2, -.018, 0, .09, '#2a2a2c', { ry: -.18 }).box(.02, .014, .03, -.036, -.006, .19, INK); d.done(); d.node.position.set(.51, 1.066, .12); }
+    { const d = G('deckLid'); d.box(.42, .075, .31, 0, .0375, .155, '#b9c7d6', { k: 'glass' }); d.done(); d.node.position.set(.345, 1.0325, .06); }
     // amplifier
     g.box(.31, .13, .25, .79, 1.068, .24, '#a5652d'); g.box(.29, .075, .006, .79, 1.083, .367, '#cfcfcb', { k: 'metal' }); g.box(.29, .034, .006, .79, 1.028, .367, INK);
     for (const [x, r] of [[.69, .019], [.745, .009], [.8, .009], [.835, .009], [.89, .019]]) g.cyl(r, r, .018, x, 1.083, .377, '#e9e9e6', { n: 12, rx: PI / 2, k: 'metal' }); g.cyl(.036, .036, .03, .75, 1.15, .24, INK, { n: 14 }).cyl(.026, .036, .014, .75, 1.17, .24, '#333', { n: 14 }); g.box(.12, .012, .03, .87, 1.14, .22, INK, { ry: .2 });
@@ -187,7 +188,8 @@ window.buildRoom = function (scene, T) {
 
   // ---------- speakers
   const speaker = (g, x, z, yaw, by) => { g.at(x, 0, z, yaw); g.box(.25, .42, .27, 0, by + .21, 0, '#6d3a23', { j: .03 }).box(.234, .404, .012, 0, by + .21, .139, '#161616').box(.034, .022, .004, -.07, by + .375, .147, '#d6a93a', { k: 'metal' }); for (const a of [-.04, .04]) g.cyl(.022, .022, by - .03, a, by / 2, 0, '#17181a', { n: 9 }); g.box(.26, .02, .3, 0, .022, 0, '#1f2526').box(.16, .012, .18, 0, by - .006, 0, '#17181a'); g.at(); };
-  { const g = G('speakerL'); speaker(g, -.21, .66, .5, .58); g.at(-.21, 1.02, .66, .4); g.box(.1, .034, .1, -.02, .02, 0, '#9a5a32').box(.1, .014, .05, -.02, .044, -.024, '#7f4626'); g.at(); g.done(); }
+  { const g = G('speakerL'); speaker(g, -.21, .66, .5, .58); g.done();
+    const d = G('stand'); d.box(.1, .034, .1, -.02, .02, 0, '#9a5a32').box(.1, .014, .05, -.02, .044, -.024, '#7f4626'); d.done(); d.node.position.set(-.21, 1.02, .66); d.node.rotation.y = .4; } // the wood block that holds the sleeve of the record being played
   { const g = G('speakerR'); speaker(g, 2.1, .24, -.35, .575); g.done(); }
 
   // ---------- floor things

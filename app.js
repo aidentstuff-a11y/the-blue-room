@@ -13,20 +13,22 @@ for (const p of PLACES) { // every spot is a row of slots; a slot without a reco
   p.kind = p.flat ? 'flat' : /^(pile|leaning)/.test(p.id) ? 'pile' : 'row'; p.t = p.w ? p.w / n : .004; base[p.id] = p.row = row;
 }
 // Changes made in the app are kept as a list of small steps, replayed on top of records.js. Each has an id that sorts by time, so every phone ends up the same.
-// { i: id, d: device, r: record, to, at: 'first' | 'last' | 'after', x: neighbour } = move.  k: 'add' (plus v: details), 'edit' (v), 'del', or 'undo' (r = the step taken back).  s: 1 = already shared
+// { i: id, d: device, r: record, to, at: 'first' | 'last' | 'after', x: neighbour } = move.  k: 'add' (plus v: details), 'edit' (v), 'del', 'play' (now on the stand and turntable), 'shelf' (put back), or 'undo' (r = the step taken back).  s: 1 = already shared
 const SAVE = 'blue-room-moves-1', store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
 let ops = [], kept = true, last = 0; const rand = n => Array.from({ length: n }, () => Math.floor(Math.random() * 36).toString(36)).join(''), dev = store.get('blue-room-device') || rand(6); store.set('blue-room-device', dev);
 const stamp = () => { last = Math.max(Date.now(), last + 1); return last.toString(36).padStart(9, '0') + '-' + rand(5); }, IDS = /^[0-9a-z]{9}-[0-9a-z]{5}$/;
 const text = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n).trim(), PICS = /^(d[0-9a-f]{32}|https:\/\/is\d-ssl\.mzstatic\.com\/[\w./%-]+)$/;
 const tidy = v => { v = v || {}; const g = [].concat(v.g || []).filter(x => (window.GENRES || {})[x]), b = [].concat(v.b || []).filter(x => g.some(y => window.GENRES[y].includes(x))), o = { a: text(v.a, 160) || 'Unknown artist', t: text(v.t, 200) || 'Untitled', g, b }; if (PICS.test(v.p || '')) o.p = v.p; return o; };
-const sound = o => { if (!o || !IDS.test(o.i) || typeof o.r !== 'string' || !(o.k === undefined || /^(add|edit|del|undo)$/.test(o.k)) || ((!o.k || o.k === 'add') && !place[o.to])) return null; const q = { i: o.i, d: text(o.d, 12), r: o.r.slice(0, 420) }; if (o.k) q.k = o.k; if (!o.k || o.k === 'add') { q.to = o.to; q.at = /^(first|after)$/.test(o.at) ? o.at : 'last'; if (o.x) q.x = text(o.x, 420); } if (/add|edit/.test(o.k)) q.v = tidy(o.v); if (o.s) q.s = 1; return q; };
+const sound = o => { if (!o || !IDS.test(o.i) || typeof o.r !== 'string' || !(o.k === undefined || /^(add|edit|del|undo|play|shelf)$/.test(o.k)) || ((!o.k || o.k === 'add') && !place[o.to])) return null; const q = { i: o.i, d: text(o.d, 12), r: o.r.slice(0, 420) }; if (o.k) q.k = o.k; if (!o.k || o.k === 'add') { q.to = o.to; q.at = /^(first|after)$/.test(o.at) ? o.at : 'last'; if (o.x) q.x = text(o.x, 420); } if (/add|edit/.test(o.k)) q.v = tidy(o.v); if (o.s) q.s = 1; return q; };
 const order = () => { ops.sort((a, b) => a.i < b.i ? -1 : 1); if (ops.length) last = Math.max(last, parseInt(ops[ops.length - 1].i, 36) || 0); };
 try { const v = JSON.parse(store.get(SAVE)); if (Array.isArray(v)) { v.forEach((o, n) => { if (o && !o.i) { o.i = (1e12 + n).toString(36).padStart(9, '0') + '-' + rand(5); o.d = dev; } }); ops = v.map(sound).filter(Boolean); order(); } } catch (e) {}
 const keep = () => { kept = store.set(SAVE, JSON.stringify(ops)); };
 const born = RECS.slice(), made = {}, SPINE = ['#f2ede2', '#2a2a2d', '#b8323a', '#35608f', '#d8c8a4', '#a7adb0', '#5d4c42', '#e9e2d3'];
 born.forEach(r => { r.g = r.g || []; r.b = r.b || []; r.was = { a: r.a, t: r.t, g: r.g, b: r.b, u: r.u, p: undefined }; });
 const index = r => { const k = [r.a, r.t, r.g, r.b].join('|'); if (r.seen === k) return; r.seen = k; r.key = norm(r.a + ' ' + r.t); r.tags = new Set(norm([...r.g, ...r.b].join(' ')).split(' ')); r.sort = norm(r.a).replace(/^the /, '') + ' ' + norm(r.t); r.bits = [...new Set([...r.key.split(' '), ...r.tags])]; };
+let on = null; // the record being played: { r, t: when it started }
 function replay() {
+  on = null;
   const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), live = new Map();
   for (const p of PLACES) { p.row = base[p.id].slice(); p.row.forEach(e => { if (e.r) { Object.assign(e.r, e.r.was); e.r.s = p.id; live.set(e.r.oid, e.r); } }); }
   const put = (o, e) => { const to = place[o.to].row, x = o.at === 'after' ? to.findIndex(q => q.r && q.r.oid === o.x) : -1; to.splice(o.at === 'first' ? 0 : x >= 0 ? x + 1 : to.length, 0, e); e.r.s = o.to; };
@@ -34,13 +36,13 @@ function replay() {
   for (const o of ops) {
     if (o.k === 'undo' || off.has(o.i)) continue; let r = live.get(o.r);
     if (o.k === 'add') { if (r || born.some(q => q.oid === o.r)) continue; r = made[o.r] = made[o.r] || { oid: o.r }; Object.assign(r, { u: 0, p: undefined }, o.v); r.c = r.c || SPINE[[...o.r].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SPINE.length]; r.e = r.e || { r, c: r.c }; put(o, r.e); live.set(o.r, r); continue; }
-    if (!r) continue; if (o.k === 'edit') Object.assign(r, { u: 0, p: undefined }, o.v); else if (o.k === 'del') { take(r); live.delete(o.r); } else put(o, take(r));
+    if (!r) continue; if (o.k === 'play') { on = { r, t: parseInt(o.i, 36) }; continue; } if (o.k === 'shelf') { if (on && on.r === r) on = null; continue; } if (o.k === 'del' && on && on.r === r) on = null; if (o.k === 'edit') Object.assign(r, { u: 0, p: undefined }, o.v); else if (o.k === 'del') { take(r); live.delete(o.r); } else put(o, take(r));
   }
   PLACES.forEach(layout); RECS.length = 0; for (const r of live.values()) { index(r); RECS.push(r); }
 }
 replay();
 function commit(o) { ops.push(Object.assign({ i: stamp(), d: dev }, o)); keep(); replay(); share(); }
-const latest = () => { const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), o = ops.filter(o => o.k !== 'undo' && !off.has(o.i)).pop(); return o && o.d === dev ? o : null; }; // the step that Undo would take back: only this phone's own
+const latest = () => { const off = new Set(ops.filter(o => o.k === 'undo').map(o => o.r)), o = ops.filter(o => !/^(undo|play|shelf)$/.test(o.k) && !off.has(o.i)).pop(); return o && o.d === dev ? o : null; }; // the step that Undo would take back: only this phone's own
 function takeBack(o) { if (HUB) commit({ k: 'undo', r: o.i }); else { ops = ops.filter(q => q !== o); keep(); replay(); } }
 
 // ---------- sharing between phones: the same list of steps in a Firebase Realtime Database (address in config.js). Every phone connects by itself
@@ -65,8 +67,8 @@ async function share() { // send steps the database doesn't have yet
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) slept = Date.now(); else if (HUB && (Date.now() - slept > 20000 || !tap || tap.readyState !== 1)) listen(); }); addEventListener('online', listen);
 function catchUp(show) { // show changes from other phones, but never in the middle of a move
-  if (!late || mv) return; late = false; const r = sel && sel.rec, was = r && [r.s, r.slot, r.seen].join(); replay(); PLACES.forEach(p => fill(p)); if (!show) return;
-  if (r && !RECS.includes(r)) home(); else if (r && was !== [r.s, r.slot, r.seen].join()) choose({ rec: r }); else { const y = $('list').scrollTop; draw(); $('list').scrollTop = y; }
+  if (!late || mv) return; late = false; const r = sel && sel.rec, key = () => [r.s, r.slot, r.seen, !!on && on.r === r].join(), was = r && key(); replay(); PLACES.forEach(p => fill(p)); stage(); if (!show) return;
+  if (r && !RECS.includes(r)) home(); else if (r && was !== key()) choose({ rec: r }); else { const y = $('list').scrollTop; draw(); $('list').scrollTop = y; }
 }
 
 // on a phone the card sits between the room and the search box, so it never covers the row or an opening door
@@ -115,8 +117,8 @@ function slotMatrix(p, k, out = 0) { // out = metres pulled toward the viewer
 }
 function fill(p, away) { // redraw a spot from its row; away = a record that is out of its slot
   if (!ren) return; const m = meshes[p.id], c = new T.Color(), none = new T.Matrix4().makeScale(0, 0, 0); m.count = Math.min(p.n, m.instanceMatrix.count);
-  for (let k = 0; k < m.count; k++) { const e = p.row[k]; m.setMatrixAt(k, away && e.r === away ? none : slotMatrix(p, k)); m.setColorAt(k, c.set(e.c).convertSRGBToLinear()); }
-  m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; (p.fronts || []).forEach(q => q.visible = !!p.row[0] && p.row[0].r === p.front && p.front !== away); ren.shadowMap.needsUpdate = true; dirty = true;
+  for (let k = 0; k < m.count; k++) { const e = p.row[k]; m.setMatrixAt(k, e.r && (e.r === away || (on && e.r === on.r)) ? none : slotMatrix(p, k)); m.setColorAt(k, c.set(e.c).convertSRGBToLinear()); }
+  m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; (p.fronts || []).forEach(q => q.visible = !!p.row[0] && p.row[0].r === p.front && p.front !== away && !(on && on.r === p.front)); if (p.id === 'speaker-l') groups.stand.node.position.y = 1.02 + Math.max(0, p.n - 7) * .0045; ren.shadowMap.needsUpdate = true; dirty = true;
 }
 function build() {
   ren = new T.WebGLRenderer({ canvas: $('room'), antialias: true, alpha: true, preserveDrawingBuffer: !!window.TESTING }); ren.outputEncoding = T.sRGBEncoding; ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
@@ -143,7 +145,7 @@ function build() {
   for (const [id, gr] of [['speaker-l', 'speakerL'], ['speaker-r', 'speakerR']]) { groups[gr].node.add(meshes[id]); const m = meshes[id].material; m.userData = { o: 1, t: false, d: true }; groups[gr].mats.push(m); }
 
   mover = new T.Mesh(new T.BoxGeometry(.009, .315, .315).translate(0, .1575, 0), new T.MeshStandardMaterial({ roughness: .5, emissive: 0xff4a10, emissiveIntensity: .22 })); mover.visible = false; mover.matrixAutoUpdate = false; scene.add(mover);
-  PLACES.forEach(p => fill(p));
+  turntable(); PLACES.forEach(p => fill(p)); stage();
 
   // the pip
   pip = new T.Group(); const hot = new T.MeshBasicMaterial({ color: 0xff2208, depthTest: false, transparent: true }), white = new T.MeshBasicMaterial({ color: 0xfff3d6, depthTest: false, transparent: true });
@@ -154,7 +156,7 @@ function build() {
   hero = new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xff3a0c })); hero.matrixAutoUpdate = false; hero.visible = false; scene.add(hero);
   ctl = new T.OrbitControls(cam, $('room')); ctl.enableDamping = !calm; ctl.dampingFactor = .08; ctl.minPolarAngle = .3; ctl.maxPolarAngle = Math.PI / 2; ctl.minZoom = .14; ctl.maxZoom = 5; ctl.addEventListener('change', () => dirty = true); ctl.addEventListener('start', () => tween = null);
   // tap a row in the room to browse it
-  let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (mv) { if (mv.step === 'area') open(mv.r, areaOf(p)); else if (mv.step === 'pick' && p.id !== mv.r.s) send(p); return; } if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
+  let dn = null; const cv = $('room'); cv.addEventListener('pointerdown', e => dn = [e.clientX, e.clientY]); cv.addEventListener('pointerup', e => { if (!dn || Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) > 6) return; if (touchStand(e)) return; const b = cv.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const hit = ray.intersectObjects(Object.values(meshes))[0]; if (!hit) return; const p = hit.object.userData.p; if (mv) { if (mv.step === 'area') open(mv.r, areaOf(p)); else if (mv.step === 'pick' && p.id !== mv.r.s) send(p); return; } if (p.door && !door[p.door].to) return choose({ spot: p }); let best = null; p.recs.forEach(r => { if (!best || Math.abs(r.slot - hit.instanceId) < Math.abs(best.slot - hit.instanceId)) best = r; }); best && Math.abs(best.slot - hit.instanceId) < 3 ? choose({ rec: best }) : choose({ spot: p }); });
   new ResizeObserver(size).observe($('room').parentNode); size(); $('wait').hidden = true; loop(0);
 }
 // a round glow as plain pixels. (Safari on iPhone slightly scrambles anything read back from a canvas, which shows up as coloured specks in a soft glow)
@@ -189,7 +191,7 @@ function lights(on) { nightTo = on ? 1 : 0; $('lite').setAttribute('aria-checked
 const RAD = Math.PI / 180, ISO = [-45 * RAD, 36 * RAD], FAR = 14;
 const dirOf = (a, e) => V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
 let asp = 1;
-function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && /place|in|back/.test(mv.step)) { if (mv.eye) frame(...mv.eye, true); } else if (mv && mv.area) go(...areaView(mv.area), true); else if (!sel || mv) go(...homeView(), true); else focus(true); dirty = true; }
+function size() { const b = $('room').parentNode.getBoundingClientRect(); if (!b.width || !b.height) return; ren.setSize(b.width, b.height, false); asp = b.width / b.height; cam.left = -asp; cam.right = asp; cam.updateProjectionMatrix(); if (mv && mv.stand) go(...standView(), true); else if (mv && /place|in|back/.test(mv.step)) { if (mv.eye) frame(...mv.eye, true); } else if (mv && mv.area) go(...areaView(mv.area), true); else if (!sel || mv) go(...homeView(), true); else focus(true); dirty = true; }
 function homeView() { // fit the floor and the two far walls to the window
   const [a, e] = ISO, R = V(Math.cos(a), 0, -Math.sin(a)), U = dirOf(a, e).cross(R), t = V(.4, .5, 2.4), P = [[-2.5, -.1, -.1], [-2.5, -.1, 4.95], [3.11, -.1, 4.95], [3.11, -.1, -.1], [-2.5, 2.49, -.1], [3.11, 2.49, -.1], [3.11, 2.49, 4.95]].map(p => V(...p).sub(t));
   const x = P.map(p => p.dot(R)), y = P.map(p => p.dot(U)), x0 = Math.min(...x), x1 = Math.max(...x), y0 = Math.min(...y), y1 = Math.max(...y), h = Math.max((y1 - y0) / 2 * 1.1, (x1 - x0) / 2 / asp * 1.05);
@@ -203,12 +205,12 @@ function go(a, e, t, h, now) {
   const a0 = ctl.getAzimuthalAngle(); a = a0 + Math.atan2(Math.sin(a - a0), Math.cos(a - a0)); // shortest way round
   tween = { a0, e0: Math.PI / 2 - ctl.getPolarAngle(), t0: ctl.target.clone(), h0: 1 / cam.zoom, a, e, t, h, s: performance.now() };
 }
-function ghost(names) { ghosts = new Set(names); for (const n in groups) { const on = ghosts.has(n); groups[n].mats.forEach(m => { m.transparent = on || m.userData.t; m.opacity = on ? (m.userData.inst ? .02 : Math.min(.06, m.userData.o)) : m.userData.o; m.depthWrite = on ? false : m.userData.d; m.needsUpdate = true; }); groups[n].node.traverse(o => { if (o.isMesh) { if (o.userData.cs === undefined) o.userData.cs = o.castShadow; o.castShadow = o.userData.cs && !on; } }); } if (night || nightTo) lit.set(night); ren.shadowMap.needsUpdate = true; dirty = true; }
+function ghost(names) { ghosts = new Set(names); if (ghosts.has('speakerL')) ghosts.add('stand'); for (const n in groups) { const on = ghosts.has(n); groups[n].mats.forEach(m => { m.transparent = on || m.userData.t; m.opacity = on ? (m.userData.inst ? .02 : Math.min(.06, m.userData.o)) : m.userData.o; m.depthWrite = on ? false : m.userData.d; m.needsUpdate = true; }); groups[n].node.traverse(o => { if (o.isMesh) { if (o.userData.cs === undefined) o.userData.cs = o.castShadow; o.castShadow = o.userData.cs && !on; } }); } if (night || nightTo) lit.set(night); ren.shadowMap.needsUpdate = true; dirty = true; }
 // the two unit doors: the slatted one slides up, the rattan one folds down
 const door = { tambour: { u: 0, to: 0, g: 'doorTambour' }, rattan: { u: 0, to: 0, g: 'doorRattan' } };
 function doors(open, now) { for (const n in door) { const d = door[n]; d.to = n === open ? 1 : 0; if ((now || calm) && d.u !== d.to) moveDoor(d, d.to); else if (d.u !== d.to) { d.from = d.u; d.s = performance.now(); } } }
 function moveDoor(d, u) { d.u = u; groups[d.g].set(u); ren.shadowMap.needsUpdate = true; dirty = true; }
-function focus(now) { const p = sel.spot || place[sel.rec.s]; frame(p, sel.rec ? sel.rec.slot : Math.max(0, Math.floor((p.n - 1) / 2)), !!sel.rec, now); }
+function focus(now) { if (playing(sel.rec)) return showStand(now); const p = sel.spot || place[sel.rec.s]; frame(p, sel.rec ? sel.rec.slot : Math.max(0, Math.floor((p.n - 1) / 2)), !!sel.rec, now); }
 function tipOf(p, m) { return p.flat ? V(0, .004, 0).applyMatrix4(m) : V(0, p.kind === 'pile' ? .318 : p.door ? .2 : .285, p.kind === 'pile' ? 0 : .16).applyMatrix4(m); }
 function frame(p, k, one, now) { // turn the camera to slot k of a spot; one = light up that record
   const m = slotMatrix(p, k, one && !p.flat ? .035 : 0), yaw = (p.yaw || 0) * Math.PI / 180, pile = p.kind === 'pile';
@@ -230,11 +232,11 @@ function loop(t) {
   if (act) { const a = act, k = a.ms ? Math.min(1, Math.max(0, performance.now() - a.s) / a.ms) : 1; a.fn(k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)); dirty = true; if (k === 1) { if (act === a) act = null; a.ok(); } }
   if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + .03) : Math.max(0, night - .03); lit.set(night); }
   if (night && !calm && sheet.calm) lit.flicker(performance.now());
-  ctl.update(); walls(); if (dirty) { spots(); lit.zoom(); }
+  spin(performance.now()); ctl.update(); walls(); if (dirty) { spots(); tag(); lit.zoom(); }
   if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm && sheet.calm) dirty = true; }
   if (dirty && !window.HOLD) { ren.render(scene, cam); dirty = false; }
 }
-window.VF = { state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); lit.zoom(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); lit.zoom(); ren.render(scene, cam); }, place, lamps(u) { night = nightTo = u; lit.set(u); lit.zoom(); ren.shadowMap.needsUpdate = true; } };
+window.VF = { stand() { const b = $('room').getBoundingClientRect(), v = V(0, .1575, 0).applyMatrix4(inSleeve()).project(cam); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, deck: u => { deck(u); ren.render(scene, cam); }, state: () => ({ turn: +(ctl.getAzimuthalAngle() / RAD).toFixed(1), tilt: +(90 - ctl.getPolarAngle() / RAD).toFixed(1), zoom: +cam.zoom.toFixed(3), at: ctl.target.toArray().map(v => +v.toFixed(2)) }), step(q) { if (q) choose(q); else doors(null, true); tween = null; if (sel) focus(true); else if (ctl) go(...homeView(), true); walls(); lit.zoom(); ren.render(scene, cam); }, view(a, e, t, h) { go(a * RAD, e * RAD, V(...t), h, true); walls(); lit.zoom(); ren.render(scene, cam); }, place, lamps(u) { night = nightTo = u; lit.set(u); lit.zoom(); ren.shadowMap.needsUpdate = true; } };
 
 // ---------- list and card
 let tab = 'album', showHoli = true, genre = null, sub = null; // genre and sub are the filter used on the By genre tab
@@ -286,17 +288,19 @@ function draw() {
   }
   $('list').replaceChildren(...out);
 }
+const whereIs = r => { const p = place[r.s]; return [el('b', p.name), document.createTextNode(p.flat ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the top. ' : ', on top. ') + p.hint + '.' : p.kind !== 'row' ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the front. ' : ', front cover. ') + p.hint + '.' : ', ' + words(r.f) + '.')]; };
+const besides = r => { const L = place[r.s].recs, i = L.indexOf(r), ok = x => !/visible/.test(x.t); return [L.slice(0, i).reverse().find(ok), L.slice(i + 1).find(ok)]; }; // nearest readable spines, left and right
 function choose(s) {
-  dropMove(); catchUp(); if (s.rec && !RECS.includes(s.rec)) return home();
+  dropMove(); catchUp(); $('shelve').hidden = true; if (s.rec && !RECS.includes(s.rec)) return home();
   const was = $('list').scrollTop; sel = s; draw(); $('list').scrollTop = was; const p = s.spot || place[s.rec.s], r = s.rec;
   $('card').hidden = false; $('c-t').textContent = r ? r.t : p.name; $('c-a').textContent = r ? r.a : p.hint;
   $('c-g').replaceChildren(...(r ? [...r.g.map(g => chip(g, false, () => pickGenre(g))), ...r.b.map(b => chip(b, false, () => pickGenre(r.g.find(g => (GENRES[g] || []).includes(b)), b)))] : [])); $('c-g').hidden = !r;
   if (r && window.SLEEVE) SLEEVE($('c-p'), r); else noSleeve();
-  const w = $('c-w'); w.replaceChildren(); const pile = p.kind !== 'row';
-  if (r) { w.append(el('b', p.name), document.createTextNode(p.flat ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the top. ' : ', on top. ') + p.hint + '.' : pile ? (r.slot ? ', ' + nth(r.slot + 1) + ' from the front. ' : ', front cover. ') + p.hint + '.' : ', ' + words(r.f) + '.')); } else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
-  let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (r && !pile) { const i = p.recs.indexOf(r), ok = x => !/visible/.test(x.t), a = p.recs.slice(0, i).reverse().find(ok), b = p.recs.slice(i + 1).find(ok); const near = [a && a.t, b && b.t].filter(Boolean); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
-  $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
-  const u = r && latest(); buttons(...(r ? [['Move location', () => pick(r), 1], ['Edit details', () => form(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
+  const w = $('c-w'), pile = p.kind !== 'row', live = playing(r); w.replaceChildren();
+  if (live) w.append(el('b', 'Playing now'), document.createTextNode(', on the stand on the left speaker.')); else if (r) w.append(...whereIs(r)); else w.textContent = p.recs.length ? p.recs.length + ' cataloged here, about ' + p.n + ' records in all.' : 'The videos don’t show these titles clearly yet.';
+  let o = r && r.u ? /visible/.test(r.t) ? 'The video doesn’t show the full title. Check the spine.' : 'Hard to read in the video, so this title is a best guess.' : ''; if (live) o = 'Goes back to: ' + whereIs(r).map(n => n.textContent).join(''); else if (r && !pile) { const near = besides(r).filter(Boolean).map(q => q.t); if (near.length) o += (o ? ' ' : '') + 'Look near ' + near.join(' and ') + '.'; }
+  $('c-o').textContent = o; $('c-o').hidden = !o; const bar = !!r && !pile && !live; $('track').hidden = !bar; document.querySelector('.ends').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%');
+  const u = r && latest(); buttons(...(live ? [['Reshelf', shelve, 1], ['Edit details', () => form(r)]] : r ? [['Play now', () => playNow(r), 1], ['Move location', () => pick(r)], ['Edit details', () => form(r)], ...(u && u.r === r.oid && u.k !== 'add' ? [[u.k ? 'Undo edit' : 'Undo move', () => undo(r, u)]] : [])] : []));
   if (slim.matches) { $('q').blur(); sheet.go(false); sheet.row(); } if (ren) focus();
 }
 // ---------- moving a record: pick a glowing spot, the record slides out and travels there, then the card asks where it goes
@@ -316,7 +320,7 @@ function overlay(L) { // glowing buttons over the room: [name, button label, poi
 function still(on) { document.querySelector('.tools').hidden = on; if (on && ren) { pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); } }
 const leave = r => { if (r.draft) { home(); form(r); } else choose({ rec: r }); };
 function pick(r) { // first the area
-  dropMove(); mv = { r, step: 'area' }; ask((r.draft ? 'Add “' : 'Move “') + r.t + '”', r.draft ? r.a : 'Now in: ' + place[r.s].name, ['Which area is it going to?'], [r.draft ? 'Back to details' : 'Cancel', () => leave(r)]);
+  dropMove(); $('shelve').hidden = true; mv = { r, step: 'area' }; ask((r.draft ? 'Add “' : 'Move “') + r.t + '”', r.draft ? r.a : 'Now in: ' + place[r.s].name, ['Which area is it going to?'], [r.draft ? 'Back to details' : 'Cancel', () => leave(r)]);
   draw(); $('list').scrollTop = 0; still(true); if (!ren) return; ghost([]); go(...homeView()); overlay(AREAS.map(a => [a.name, a.name, V(...a.at), () => open(r, a)]));
 }
 function open(r, a) { // then the spot inside it
@@ -381,8 +385,70 @@ async function undo(r, step) { // take back the last move: the record slides out
   await play(700, glide(C, pose(p, r.slot))); if (mv !== me) return;
   mv = null; mover.visible = false; fill(p); choose({ rec: r });
 }
-function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden = true; document.querySelector('.tools').hidden = false; if (ren) { mover.visible = false; PLACES.forEach(p => fill(p)); } }
-function home() { dropMove(); catchUp(); sheet.go(false); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
+function dropMove() { if (!mv) return; mv = null; act = null; $('spots').hidden = true; document.querySelector('.tools').hidden = false; if (ren) { mover.visible = false; PLACES.forEach(p => fill(p)); stage(); } }
+function home() { dropMove(); catchUp(); $('shelve').hidden = true; sheet.go(false); sel = null; $('card').hidden = true; draw(); if (!ren) return; pip.visible = hero.visible = false; pip.light.intensity = 0; doors(); ghost([]); go(...homeView()); }
+// ---------- playing a record: its sleeve goes on the wood stand on the left speaker and the record itself on the turntable
+let sleeve = null, disc = null, armed = 0, spun = 0; const playing = r => !!r && !!on && on.r === r, HUBCAP = [.32, 1.052, .215]; // middle of the platter
+function turntable() {
+  const mat = (g, o) => { const m = new T.MeshStandardMaterial(Object.assign({ roughness: .5 }, o)); m.userData = { o: 1, t: false, d: true }; g.mats.push(m); return m; }, S = groups.stand, U = groups.unit;
+  const body = new T.Mesh(new T.BoxGeometry(.315, .315, .006), mat(S)), face = new T.Mesh(new T.PlaneGeometry(.315, .315), mat(S, { emissive: 0xffffff, emissiveIntensity: .16 })); body.position.y = face.position.y = .1575; face.position.z = .0035; sleeve = new T.Group(); sleeve.add(body, face); sleeve.position.set(-.02, .024, .006); sleeve.rotation.x = -.1; body.castShadow = body.receiveShadow = face.receiveShadow = true; S.node.add(sleeve);
+  disc = new T.Group(); const rim = new T.Mesh(new T.CylinderGeometry(.148, .148, .003, 48), mat(U, { color: 0x0c0c0e, roughness: .35 })), top = new T.Mesh(new T.CircleGeometry(.1475, 48), mat(U, { roughness: .38 })); top.rotation.x = -Math.PI / 2; top.position.y = .0017; top.receiveShadow = true; disc.plate = new T.Group(); disc.plate.add(rim, top); disc.add(disc.plate); U.node.add(disc);
+  const flat = new T.Mesh(new T.PlaneGeometry(.315, .315), new T.MeshStandardMaterial({ roughness: .5, emissive: 0xffffff, emissiveIntensity: .16 })); flat.position.set(.0048, .1575, 0); flat.rotation.y = Math.PI / 2; flat.visible = false; mover.add(flat); Object.assign(sleeve, { body, face, flat, top });
+}
+const paintOn = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d')); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t; };
+function dress(r) { // the sleeve and label for this record: a plain printed sleeve at once, then the real cover when it arrives
+  const k = r.oid + '|' + r.seen; if (sleeve.k === k) return; sleeve.k = k; const c = new T.Color(r.c), light = c.r * .3 + c.g * .59 + c.b * .11 > .55, ink = light ? '#1d1c1f' : '#f6efe0';
+  const wear = t => { for (const m of [sleeve.face, sleeve.flat]) { const old = m.material.map; m.material.map = m.material.emissiveMap = t; m.material.needsUpdate = true; if (old && old !== t) old.dispose(); } dirty = true; };
+  sleeve.body.material.color.set(r.c).convertSRGBToLinear();
+  wear(paintOn(256, x => { x.fillStyle = r.c; x.fillRect(0, 0, 256, 256); x.fillStyle = ink; const put = (s, y, size, max) => { x.font = '700 ' + size + 'px Jost,Futura,sans-serif'; let line = ''; const L = []; for (const w of s.split(' ')) { if (line && x.measureText(line + ' ' + w).width > 220) { L.push(line); line = w; } else line = line ? line + ' ' + w : w; } L.push(line); L.slice(0, max).forEach((l, i) => x.fillText(l, 18, y + i * size * 1.1, 220)); return y + Math.min(max, L.length) * size * 1.1; }; const y = put(r.t, 48, 34, 4); put(r.a, y + 4, 20, 2); x.fillRect(18, 226, 220, 6); }));
+  const old = sleeve.top.material.map; sleeve.top.material.map = paintOn(512, x => { // grooves, a soft sheen so the turning shows, and a two-colour label
+    x.fillStyle = '#121214'; x.fillRect(0, 0, 512, 512); const at = (q, col, w) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.arc(256, 256, q, 0, 7); x.stroke(); }; for (let q = 96; q < 250; q += 5) at(q, q % 2 ? '#1c1c20' : '#17171a', 2); for (const q of [132, 171, 205]) at(q, '#08080a', 4);
+    for (const a of [.5, .5 + Math.PI]) for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(200,205,225,.035)'; x.beginPath(); x.moveTo(256, 256); x.arc(256, 256, 250, a - .3 + i * .045, a + .3 - i * .045); x.fill(); }
+    x.fillStyle = '#f3ead6'; x.beginPath(); x.arc(256, 256, 86, 0, 7); x.fill(); x.fillStyle = light ? '#1d2a47' : r.c; x.beginPath(); x.arc(256, 256, 86, Math.PI, 0); x.fill(); x.textAlign = 'center'; x.fillStyle = '#1d1c1f'; x.font = '600 17px Jost,Futura,sans-serif'; x.fillText(r.t, 256, 292, 140); x.font = '500 14px Jost,Futura,sans-serif'; x.fillText(r.a, 256, 312, 116); x.fillStyle = '#0c0c0e'; x.beginPath(); x.arc(256, 256, 7, 0, 7); x.fill();
+  }); sleeve.top.material.needsUpdate = true; if (old) old.dispose();
+  if (window.ART) ART(r).then(src => { if (!src || sleeve.k !== k) return; const l = new T.TextureLoader(); l.setCrossOrigin('anonymous'); l.load(src, t => { if (sleeve.k !== k) return t.dispose(); t.encoding = T.sRGBEncoding; t.anisotropy = 4; wear(t); }); });
+}
+const inSleeve = () => { sleeve.updateWorldMatrix(true, false); return sleeve.matrixWorld.clone(); }, onStand = () => inSleeve().multiply(new T.Matrix4().makeRotationY(-Math.PI / 2)); // where the sleeve stands, for the travelling record
+function needle(u) { armed = u; const played = on ? Math.min(1, Math.max(0, Date.now() - on.t) / 1320000) : 0; groups.deckArm.node.rotation.y = -(.25 + .32 * played) * u; } // the arm creeps inward over about 22 minutes, one side of an LP
+function deck(u) { // 0 = record in its sleeve, 1 = playing: the lid lifts, the record crosses over and settles, the arm swings across
+  const part = (a, b) => { const k = Math.min(1, Math.max(0, (u - a) / (b - a))); return k * k * (3 - 2 * k); }, k = part(.15, .72); groups.deckLid.node.rotation.x = -.68 * part(0, .25); needle(part(.74, 1));
+  const M = inSleeve(), a = V(0, .1575, .012).applyMatrix4(M), c = V(.34, 1.22, .66), b = V(...HUBCAP), q = new T.Quaternion().setFromRotationMatrix(M).multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
+  disc.position.set(0, 0, 0).addScaledVector(a, (1 - k) * (1 - k)).addScaledVector(c, 2 * k * (1 - k)).addScaledVector(b, k * k); disc.quaternion.copy(q).slerp(new T.Quaternion(), k); disc.visible = u > .15; dirty = true; ren.shadowMap.needsUpdate = true;
+}
+function stage() { if (!ren || !sleeve) return; sleeve.visible = !!on; sleeve.flat.visible = false; if (on) dress(on.r); deck(on ? 1 : 0); disc.visible = !!on; if (!on) $('shelve').hidden = true; } // jump straight to how things stand
+function spin(t) { // 33 1/3 turns a minute
+  if (!on || !disc || !disc.visible || armed < 1 || calm || !sheet.calm || document.hidden) { spun = t; return; } if (t - spun < 30) return; const v = disc.position.clone().project(cam); if (Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2) { disc.plate.rotation.y -= Math.min(100, t - spun) / 1000 * 3.4907; needle(1); dirty = true; } spun = t;
+}
+function standView() { const a = 14 * RAD, e = 24 * RAD, h = Math.max(.34, .56 / asp) * (slim.matches ? 1 : 1.35); return [a, e, V(.09, 1.13 - (slim.matches ? .02 : .3 * h), .45), h]; }
+function showStand(now) { pip.visible = hero.visible = false; pip.light.intensity = 0; doors(null, now); ghost(['chair']); go(...standView(), now); }
+async function playNow(r) {
+  dropMove(); $('shelve').hidden = true; const old = on && on.r, from = place[r.s], near = sel && sel.rec === r && !tween, me = mv = { r, step: 'play' }; if (old === r) { mv = null; return choose({ rec: r }); } commit({ k: 'play', r: r.oid }); draw(); ask(r.t, r.a, ['Putting it on…']);
+  if (ren) {
+    dress(r); sleeve.visible = false; deck(0); if (old) fill(place[old.s]); me.eye = [from, r.slot, true]; if (!near) { frame(...me.eye); fill(from); await play(1300, () => {}); if (mv !== me) return; }
+    mover.material.color.set(r.c).convertSRGBToLinear(); const A = pose(from, r.slot), B = pose(from, r.slot, 1); hero.visible = pip.visible = false; pip.light.intensity = 0; glide(A, B)(0); mover.visible = sleeve.flat.visible = true; fill(from); await play(700, glide(A, B)); if (mv !== me) return;
+    me.stand = true; showStand(); await play(1400, glide(B, onStand(), .22)); if (mv !== me) return; mover.visible = sleeve.flat.visible = false; sleeve.visible = true; await play(2600, deck); if (mv !== me) return;
+  }
+  mv = null; stage(); choose({ rec: r }); if (old && RECS.includes(old)) { $('c-o').replaceChildren(el('b', 'Put “' + old.t + '” back: '), document.createTextNode(whereIs(old).map(n => n.textContent).join('') + ' ' + beside(old))); }
+}
+const beside = r => { if (place[r.s].kind !== 'row') return ''; const [a, b] = besides(r); return a && b ? 'Between “' + a.t + '” on its left and “' + b.t + '” on its right.' : a ? 'Just right of “' + a.t + '”.' : b ? 'Just left of “' + b.t + '”.' : ''; };
+function putBack(r, done) { // the card that says where it goes
+  const p = place[r.s], bar = p.kind === 'row', say = beside(r); if (done) { choose({ rec: r }); $('c-w').replaceChildren(document.createTextNode('Put it back: '), ...whereIs(r)); } else ask(r.t, r.a, [document.createTextNode('Put it back: '), ...whereIs(r)]);
+  $('c-o').textContent = say; $('c-o').hidden = !say; $('track').hidden = !bar; if (bar) $('track').style.setProperty('--f', r.f * 100 + '%'); buttons(...(done ? [['Done', home, 1], ['Keep playing', () => playNow(r)]] : []));
+}
+async function shelve() { // the record goes back into its sleeve and home to its slot
+  if (!on) return; dropMove(); $('shelve').hidden = true; const r = on.r, p = place[r.s], me = mv = { r, step: 'back', stand: true }; commit({ k: 'shelf', r: r.oid }); draw(); putBack(r);
+  if (ren) {
+    fill(p, r); showStand(); await play(1700, k => deck(1 - k)); if (mv !== me) return; const S = onStand(), C = pose(p, r.slot, 1); mover.material.color.set(r.c).convertSRGBToLinear(); glide(S, C)(0); sleeve.visible = false; mover.visible = sleeve.flat.visible = true;
+    me.stand = false; me.eye = [p, r.slot, false]; frame(...me.eye); await play(1500, glide(S, C, .22)); if (mv !== me) return; await play(700, glide(C, pose(p, r.slot))); if (mv !== me) return; mover.visible = false; fill(p);
+  }
+  mv = null; stage(); putBack(r, true);
+}
+function touchStand(e) { // a tap on the sleeve or the turning record brings up "Reshelf?"
+  const b = $('room').getBoundingClientRect(), hide = !$('shelve').hidden; $('shelve').hidden = true; if (!on || mv || ghosts.has('stand')) return false; const x = e.clientX - b.left, y = e.clientY - b.top, ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2(x / b.width * 2 - 1, 1 - y / b.height * 2), cam);
+  const px = v => { v.project(cam); return Math.hypot((v.x + 1) / 2 * b.width - x, (1 - v.y) / 2 * b.height - y); }, mid = V(0, .1575, 0).applyMatrix4(inSleeve()); if (!ray.intersectObjects([sleeve.body, sleeve.top]).length && px(mid) > 22) return hide; $('shelve').hidden = false; dirty = true; tag(); return true;
+}
+function tag() { if ($('shelve').hidden) return; const v = V(0, .33, 0).applyMatrix4(inSleeve()).project(cam), W = $('room').clientWidth, H = $('room').clientHeight, b = $('shelve'); b.style.transform = 'translate(' + Math.min(W - 66, Math.max(66, (v.x + 1) / 2 * W)).toFixed(1) + 'px,' + Math.min(H - 40, Math.max(58, (1 - v.y) / 2 * H - 4)).toFixed(1) + 'px) translate(-50%,-100%)'; }
+$('shelve').onclick = shelve;
 // ---------- add, edit and remove
 let doc = null; // what the form is showing: { r: record or null, g, b, p }
 const FROM = [[/jazz/i, 'Jazz'], [/hip.?hop|rap/i, 'Hip-Hop'], [/r&b|soul|funk/i, 'Soul, R&B & Funk'], [/christmas|holiday/i, 'Christmas'], [/country|folk|americana|bluegrass/i, 'Country & Folk'], [/classical|opera/i, 'Classical'], [/reggae/i, 'Reggae'], [/soundtrack|musical/i, 'Stage & Screen'], [/electronic|dance/i, 'Electronic'], [/blues/i, 'Blues'], [/latin|brazil/i, 'Latin'], [/hawaii/i, 'Hawaiian & Exotica'], [/vocal|easy/i, 'Vocal & Traditional Pop'], [/rock|alternative|metal|punk|songwriter/i, 'Rock'], [/pop/i, 'Pop'], [/world|african/i, 'World']];
@@ -408,7 +474,7 @@ $('f-form').onsubmit = e => {
   const r = Object.assign(doc.c || { oid: v.a + '|' + v.t + '|' + stamp(), draft: 1, c: SPINE[Math.floor(Math.random() * SPINE.length)], u: 0, slot: 0 }, { p: undefined }, v); $('q').value = ''; pick(r);
 };
 $('f-del').onclick = () => { $('f-name').textContent = 'Remove “' + doc.r.t + '” from the catalog?'; $('f-main').hidden = true; $('f-sure').hidden = false; $('f-no').focus(); }; $('f-no').onclick = () => { $('f-main').hidden = false; $('f-sure').hidden = true; };
-$('f-yes').onclick = () => { const r = doc.r, was = place[r.s]; $('form').close(); if (RECS.includes(r)) commit({ k: 'del', r: r.oid }); const step = latest(); home(); fill(was); ask('Removed “' + r.t + '”', r.a, ['It’s no longer in the catalog.'], ['Undo', () => { takeBack(step); fill(was); choose({ rec: r }); }], ['Done', home, 1]); };
+$('f-yes').onclick = () => { const r = doc.r, was = place[r.s]; $('form').close(); if (RECS.includes(r)) commit({ k: 'del', r: r.oid }); const step = latest(); home(); fill(was); stage(); ask('Removed “' + r.t + '”', r.a, ['It’s no longer in the catalog.'], ['Undo', () => { takeBack(step); fill(was); stage(); choose({ rec: r }); }], ['Done', home, 1]); };
 $('q').oninput = () => { if (mv) { home(); sheet.go(true); } draw(); $('list').scrollTop = 0; };
 $('q').onfocus = () => { if (!mv && slim.matches) { sheet.go(true); for (const t of [60, 380]) setTimeout(() => scrollTo(0, 0), t); } };
 $('q').onkeydown = e => { if (e.key === 'Enter') { const b = $('list').querySelector('li:not(.chips) button'); if (b && $('q').value.trim()) b.click(); } };
