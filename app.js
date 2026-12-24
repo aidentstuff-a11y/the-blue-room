@@ -159,14 +159,15 @@ function build() {
   new ResizeObserver(size).observe($('room').parentNode); size(); $('wait').hidden = true; loop(0);
 }
 // ---------- the small lights: turntable lamp, donut lamp, wire floor lamp and Christmas tree. night runs from 0 (as by day) to 1 (only these are on)
-let night = 0, nightTo = 0, lit = null;
+let night = 0, nightTo = 0, lit = null, touched = performance.now(); for (const k of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(k, () => touched = performance.now(), { passive: true, capture: true });
 function lamps(sky, sun, dayLamp) {
   const L = [], add = (gr, x, y, z, col, power, reach, shade) => { const l = new T.PointLight(col, 0, reach, 1.6); l.position.set(x, y, z); if (shade) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .03; l.shadow.camera.far = reach; l.shadow.bias = -.004; l.shadow.normalBias = .012; l.shadow.radius = 3; } l.userData = { gr, power }; l.visible = false; scene.add(l); L.push(l); };
   add('unit', .2, 1.23, .13, 0xffe2b4, 1.7, 1.7, 1); add('crates', 2.66, .9, 1.42, 0xff7a1c, 1.9, 2.5, 1); add('table', .27, 1.5, 4.62, 0xffc078, 2.3, 4.8, 1); add('holiday', -1.3, .95, 1.85, 0xff9a78, .8, 2.3); add('holiday', -1.93, 2.36, 1.2, 0xffd890, .75, 1.7);
+  const C = groups.table.candle; add('table', C.at[0], C.at[1] + .02, C.at[2], 0xff9a45, .8, 1.5, 1); const fire = L[L.length - 1];
   // soft round glow, drawn as light added on top
   const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), a = c.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, o] of [[0, 1], [.12, .75], [.3, .3], [.6, .07], [1, 0]]) a.addColorStop(k, 'rgba(255,255,255,' + o + ')'); c.fillStyle = a; c.fillRect(0, 0, 64, 64); const tx = new T.CanvasTexture(cv);
   const H = [], halo = (gr, x, y, z, w, col, o) => { const q = new T.Sprite(new T.SpriteMaterial({ map: tx, color: col, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); q.position.set(x, y, z); q.scale.setScalar(w); q.userData = { gr, o }; q.visible = false; q.renderOrder = 6; scene.add(q); H.push(q); };
-  halo('unit', .2, 1.235, .1, .42, 0xffe6bd, .8); halo('crates', 2.72, .79, 1.375, .8, 0xff9a30, .55); halo('table', .27, 1.45, 4.62, .95, 0xffcf90, .6); halo('holiday', -1.93, 2.34, 1.13, .75, 0xffd080, .8);
+  halo('unit', .2, 1.235, .1, .42, 0xffe6bd, .8); halo('crates', 2.72, .79, 1.375, .8, 0xff9a30, .55); halo('table', .27, 1.45, 4.62, .95, 0xffcf90, .6); halo('holiday', -1.93, 2.34, 1.13, .75, 0xffd080, .8); halo('table', ...C.at, .34, 0xff9a3c, .42); const glow = H[H.length - 1];
   // coloured bulbs wound around the tree
   const p = [], k = [], col = ['#ff3a4a', '#ffb428', '#2fd0ff', '#39e07a', '#ff62c8', '#4a78ff', '#ffd98a'], at = []; for (let i = 0; i < 10; i++) { const r = .54 * (1 - i / 10.6), m = Math.round(4 + 22 * r / .54); for (let b = 0; b < m; b++) { const t = .015 + .1 * ((b * .618 + i * .3) % 1), a = b / m * 6.2832 + i * .9, w = r * (1 - t / .32) * (1 + .1 * Math.sin(a * 6.5 + i)) + .012; at.push([a, .34 + i * .185 + t, w]); } }
   at.forEach(([t, y, r], i) => { p.push(-1.93 + Math.sin(t) * r, y, 1.12 + Math.cos(t) * r); const q = new T.Color(col[(i * 5 + (i >> 2)) % col.length]).convertSRGBToLinear(); k.push(q.r, q.g, q.b); });
@@ -176,8 +177,11 @@ function lamps(sky, sun, dayLamp) {
   lit = { set(u) { // u = how far into the evening
     sky.intensity = .62 + (.155 - .62) * u; sky.color.copy(A(0xfff3e0)).lerp(A(0xb9b6d8), u); sky.groundColor.copy(A(0x6a5a50)).lerp(A(0x4a3c46), u); sun.intensity = .85 + (.07 - .85) * u; sun.color.copy(A(0xffe6c4)).lerp(A(0x9db2ff), u); dayLamp.intensity = .22 * (1 - u);
     const on = gr => u && !ghosts.has(gr) && (gr !== 'holiday' || showHoli); for (const l of L) { l.visible = u > 0; l.intensity = l.userData.power * u * (l.userData.gr !== 'holiday' || on('holiday') ? 1 : 0); } for (const h of [...H, ...dots]) { h.visible = !!on(h.userData.gr); h.material.opacity = h.userData.o * u; }
-    for (const [gr, c] of [['crates', 0xd8500a], ['holiday', 0xffc870]]) for (const m of glowing(gr)) { m.emissive.copy(A(day)).lerp(A(c), u); m.emissiveIntensity = .55 + .45 * u; } const b = groups.table.bulb; b.emissiveIntensity = .08 + .92 * u; dirty = true;
-  }, zoom() { if (night) for (const q of dots) q.material.size = q.userData.w * $('room').height / 2 * cam.zoom; } };
+    for (const [gr, c] of [['crates', 0xd8500a], ['holiday', 0xffc870]]) for (const m of glowing(gr)) { m.emissive.copy(A(day)).lerp(A(c), u); m.emissiveIntensity = .55 + .45 * u; } const b = groups.table.bulb; b.emissiveIntensity = .08 + .92 * u; C.flame.visible = !!on('table'); C.wax.emissiveIntensity = .62 * u; dirty = true;
+  }, flicker(now) { // a gentle waver, about ten times a second; it rests half a minute after the last touch to save battery
+    if (!C.flame.visible || now - lit.last < 95 || now - touched > 30000) return; lit.last = now; const t = now / 1000, w = Math.sin(t * 7.3) * .5 + Math.sin(t * 11.9 + 1) * .3 + Math.sin(t * 3.1 + 2) * .4;
+    fire.intensity = fire.userData.power * night * (1 + w * .09); glow.material.opacity = glow.userData.o * night * (1 + w * .08); C.flame.scale.set(1 - w * .05, 1 + w * .13, 1 - w * .05); C.flame.rotation.z = Math.sin(t * 2.3) * .07; dirty = true;
+  }, last: 0, zoom() { if (night) for (const q of dots) q.material.size = q.userData.w * $('room').height / 2 * cam.zoom; } };
 }
 function lights(on) { nightTo = on ? 1 : 0; $('lite').setAttribute('aria-checked', on); document.documentElement.classList.toggle('night', on); document.querySelector('meta[name=theme-color]').content = on ? '#17161c' : '#f5eedd'; if (!ren) return; if (on) { lit.set(Math.max(night, .001)); ren.shadowMap.needsUpdate = true; } if (calm) lit.set(night = nightTo); dirty = true; }
 // Isometric camera: parallel lines stay parallel. A view is [turn, tilt, target, half], where half = half the visible height in metres.
@@ -224,6 +228,7 @@ function loop(t) {
   for (const n in door) { const d = door[n]; if (d.u !== d.to) { const k = Math.min(1, Math.max(0, performance.now() - d.s - (d.to ? 350 : 0)) / 900), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k); moveDoor(d, k === 1 ? d.to : d.from + (d.to - d.from) * e); } }
   if (act) { const a = act, k = a.ms ? Math.min(1, Math.max(0, performance.now() - a.s) / a.ms) : 1; a.fn(k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)); dirty = true; if (k === 1) { if (act === a) act = null; a.ok(); } }
   if (night !== nightTo) { night = nightTo > night ? Math.min(1, night + .03) : Math.max(0, night - .03); lit.set(night); }
+  if (night && !calm && sheet.calm) lit.flicker(performance.now());
   ctl.update(); walls(); if (dirty) { spots(); lit.zoom(); }
   if (pip.visible && !document.hidden) { const w = calm ? 0 : Math.sin(t / 260), k = Math.min(3.4, Math.max(.5, 1.45 / cam.zoom)); pip.scale.setScalar(k); pip.position.copy(pip.userData.tip).addScaledVector(pip.userData.dir, (.012 + .014 * (w + 1)) * k); pip.userData.halo.scale.setScalar(.27 + .05 * w); if (!calm && sheet.calm) dirty = true; }
   if (dirty && !window.HOLD) { ren.render(scene, cam); dirty = false; }
